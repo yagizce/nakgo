@@ -9,7 +9,7 @@ yazılmaz; örneklerde yer tutucu kullanılır.
 |---|---|
 | Kayıt | 29.11.2026, PR #164'ün bağımsız incelemesi |
 | Önem | Yüksek. Gizlilik riski var; yetki kazanma riski yok. |
-| Durum | Düzeltildi (`nakgo/guvenli-dump-ciktisi`). Bu dal CI'da geçip `nakgo/altyapi`'ye birleşince **Kapandı** sayılır. |
+| Durum | **Kapandı** (29.11.2026). Düzeltme PR #165 ile geldi: düzeltme commit'i `01bd11c`, `nakgo/altyapi`'ye merge commit'i `c02da45`. Kapanış gerekçesi: PR'daki 4 CI kontrolü başarılı; `db-contract` gerçek PostgreSQL 17 adımında yeni 12 testin hepsi age ve pg_dump ile çalıştı ve geçti. |
 | Ne zaman kapanmalı | Anahtar töreninden ve ilk Production yedeğinden önce |
 
 **Sorun.** `dump.cjs` `validateConn`, kurallara aykırı sunucu adını mesaja olduğu gibi yazıyordu. Bu ad proje
