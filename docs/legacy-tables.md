@@ -1,8 +1,8 @@
 # Eski özellik tabloları: durum raporu (B2)
 
 > Karar belgesi değildir. B2 kararı gereği **hiçbir tablo silinmez ya da arşivlenmez**; silme veya arşivleme ayrıca
-> onaylanır. Bu rapor yalnız depodaki migration'lardan çıkarılmıştır. Production satır sayıları bu çalışmada
-> **ölçülmedi** (production'a dokunulmadı); karar öncesi salt okunur bir sayım gerekir.
+> onaylanır. Tablo yapısı depodaki migration'lardan çıkarılmıştır. Production satır sayıları 29.11.2026'da sahibin
+> onayıyla salt okunur bağlantıyla ölçüldü (yalnız sayı ve en yeni kayıt tarihi; içerik okunmadı): aşağıdaki bölüm.
 
 Kaldırılan üç özellik (uygulama içi mesajlaşma, taşıma işleri, taşıyıcı belgeleri) 15 Kasım'da veritabanında da
 kapatıldı (`20261115184145_close_legacy_features.sql`): fonksiyonları silindi, istemcinin okuma yetkisi kaldırıldı.
@@ -21,6 +21,23 @@ Tablolar ve içindeki veriler duruyor.
 | `private.document_reviewers` | Taşıyıcı belgeleri | Yok | `auth.users` (silinir) | — | Hesap silinince |
 | Storage `carrier-documents` kovası | Taşıyıcı belgeleri | Yok (politikalar kaldırıldı) | — | — | Elle çalışan temizlik aracı; 16 Kasım'da 0 dosya |
 
+## Production sayımı (29.11.2026, salt okunur)
+
+| Tablo | Satır | En yeni kayıt |
+|---|---|---|
+| `public.listing_conversations` | 0 | — |
+| `public.conversation_messages` | 0 | — |
+| `public.transport_jobs` | 0 | — |
+| `public.carrier_applications` | 0 (`reviewed_by` dolu: 0) | — |
+| `public.carrier_document_files` | 0 | — |
+| `public.carrier_document_audit` | 0 | — |
+| `private.document_reviewers` | 0 | — |
+| Storage `carrier-documents` kovası | 0 nesne | — |
+
+Sonuç: yedi tablonun ve kovanın hepsi boş. Saklanacak ya da silinecek mevcut veri yok; aşağıdaki saklama önerileri
+yalnız ileride oluşabilecek kayıtlar için geçerli. Tabloların kaldırılması yine ayrı karar, ayrı PR ve geri dönüş
+betiğiyle yapılır (Production migration'ı, ayrı onay).
+
 ## Saklama gereksinimi (hukukçu onayı bekleyen öneri)
 
 - **Mesajlaşma:** Zaten her gece siliniyor; saklanan bir şey yok. Tabloların kalmasının tek nedeni temizlik kodunun
@@ -35,11 +52,12 @@ Tablolar ve içindeki veriler duruyor.
 `carrier_applications.reviewed_by` sütunu `auth.users`'a `on delete` kuralı olmadan bağlı. Bir belge inceleyicisinin
 hesabı gece temizliğinde kalıcı silinirse (`accounts_purged` adımı) bu bağ silmeyi **engeller** ve gece işi o gün
 hata verir. Bugün inceleyici yoksa risk yok; tablolar kaldırılırsa ya da bağ `on delete set null` yapılırsa ortadan
-kalkar. Bu da tabloların geleceğiyle birlikte karara bağlanmalı.
+kalkar. Bu da tabloların geleceğiyle birlikte karara bağlanmalı. Production'da inceleyici yok ve `reviewed_by` dolu satır yok (29.11.2026): risk
+bugün yok.
 
 ## Karar için gerekenler
 
-1. Production'da bu tabloların satır sayıları ve en yeni kayıt tarihleri (salt okunur sayım, ayrı onay).
+1. ~~Production'da bu tabloların satır sayıları ve en yeni kayıt tarihleri~~: yapıldı (29.11.2026), hepsi boş.
 2. Hukukçunun taşıma işleri için saklama süresi görüşü.
 3. Sonra seçenekler: (a) olduğu gibi bırakmak, (b) taşıyıcı belgelerini kaldırmak, mesajlaşmayı kaldırmak, taşıma
    işlerini süre dolunca silmek, (c) hepsini şifreli bir arşive alıp kaldırmak. Her biri ayrı PR ve geri dönüş betiğiyle.
