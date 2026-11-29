@@ -7,7 +7,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const {spawnSync,execFileSync}=require('node:child_process');
-const {g19Check,sessionModeProbe,errorDetail,roleOfUser,WRONG_CA}=require('../../tools/backup/g19-check.cjs');
+const {g19Check,sessionModeProbe,errorDetail,safeRule,roleOfUser,WRONG_CA}=require('../../tools/backup/g19-check.cjs');
+const {validateConn}=require('../../tools/backup/dump.cjs');
 const {startCluster,adminClient}=require('../../tools/backup/pg-cluster.cjs');
 const {binPath,toolMajor}=require('../../tools/backup/dump.cjs');
 
@@ -31,6 +32,17 @@ test('errorDetail: bilinen hatalar sabit metinle adlandırılır; sunucu adı, k
     [E(`role "nakgo_bootstrap_reader" is not permitted to log in`,'28000'),/giriş yapamıyor \(28000\)/],
     [E(`no pg_hba.conf entry for host "10.0.0.1", user "${user}"`,'28000'),/Yetkilendirme reddi \(28000\)/],
     [E(`(ENOTFOUND) tenant/user ${user} not found`,'XX000'),/İşlem başarısız/],
+    [E(`password authentication failed for user "certificate_reader.${'abcdefghijklmnopqrst'}"`,'28P01'),/Parola doğrulaması başarısız \(28P01\)/],
+    [`pg_dump: error: connection to server at "${host}" (10.0.0.1), port 5432 failed: FATAL:  sorry, too many clients already`,/Bağlantı sınırı aşıldı \(53300\)/],
+    [E(`remaining connection slots are reserved for roles with the SUPERUSER attribute`,'53300'),/Bağlantı sınırı aşıldı \(53300\)/],
+    [`pg_dump: error: could not open output file "/tmp/nakgo-g19-${user}/schema.dump": Permission denied`,/Yerel dosya ya da klasör yazılamadı/],
+    [E(`Max client connections reached for ${user}`,'XX000'),/Supavisor bağlantı sınırı aşıldı/],
+    [`pg_dump: error: connection to server at "${host}" (10.0.0.1), port 5432 failed: FATAL:  Max client connections reached`,/Supavisor bağlantı sınırı aşıldı/],
+    [E(`(EDBHANDLEREXITED) connection to database closed for ${user}`,'XX000'),/Supavisor veritabanına bağlanamadı \(EDBHANDLEREXITED\)/],
+    [E(`Authentication error, reason: "Wrong password" for ${user}`,'XX000'),/Supavisor kimlik doğrulama hatası/],
+    [E(`self-signed certificate in certificate chain`,'SELF_SIGNED_CERT_IN_CHAIN'),/TLS certificate/],
+    [`pg_dump: error: connection to server at "${host}" (10.0.0.1), port 5432 failed: SSL error: certificate verify failed`,/TLS certificate/],
+    [`pg_dump: error: query failed: ERROR:  permission denied for schema private`,/Yetki reddi \(42501\)/],
     [E('Tenant or user not found','XX000'),/Supavisor: kiracı ya da kullanıcı bulunamadı/],
     [E(`sorry, too many clients already for ${user}`,'53300'),/Bağlantı sınırı aşıldı \(53300\)/],
     [E(`connect ECONNREFUSED ${host}:5432`,'ECONNREFUSED'),/Bağlantı başarısız \(ECONNREFUSED\)/],
@@ -46,7 +58,41 @@ test('errorDetail: bilinen hatalar sabit metinle adlandırılır; sunucu adı, k
   for(const [err,re] of cases){
     const d=errorDetail(err);
     assert.match(d,re,String(err&&err.message||err));
-    for(const secret of [host,user,pw,url,'10.0.0.1','abcdefghijklmnopqrst','ilan'])assert.ok(!d.includes(secret),`sızıntı (${secret}): ${d}`);
+    for(const secret of [host,user,pw,url,'10.0.0.1','abcdefghijklmnopqrst','ilan','certificate_reader','/tmp/nakgo-g19-','Wrong password'])assert.ok(!d.includes(secret),`sızıntı (${secret}): ${d}`);
+  }
+  // D1: tablo yalnız kendi anahtarlarıyla eşleşir; özel anahtarlar genel iletiye düşer ve dönüş her zaman metindir.
+  for(const code of ['constructor','__proto__','toString','hasOwnProperty','valueOf']){
+    const d=errorDetail(Object.assign(new Error('x'),{code}));
+    assert.equal(typeof d,'string',code);assert.match(d,/İşlem başarısız/,code);
+  }
+});
+
+test('H1: kural süzgeci yalnız bilinen sabit mesajları geçirir; bugünkü bütün validateConn mesajları listede',()=>{
+  const ref='abcdefghijklmnopqrst';
+  // validateConn'ın üretebildiği bütün mesajlar (yerel olmayan sunucu, her kural ihlali birlikte):
+  const all=new Set();
+  for(const c of [null,{},{host:'db.'+ref+'.supabase.co',port:6543,sslmode:'require',sslrootcert:'/yok'},{host:'x.pooler.supabase.com',port:5433},{host:'localhost'}])
+    for(const p of validateConn(c,{allowLocal:false}))all.add(p);
+  assert.ok(all.size>=6,[...all].join(' | '));
+  for(const p of all){
+    const s=safeRule(p);
+    if(/^beklenmeyen sunucu/.test(p)){assert.ok(!s.includes(ref),s);continue;}
+    assert.equal(s,p,'bilinen kural mesajı aynen geçmeli (listeye eklenmeli): '+p);
+  }
+  // İleride değişken veri taşıyan yeni bir mesaj eklenirse genel metne düşer:
+  assert.equal(safeRule('yeni kural: db.'+ref+'.supabase.co'),'bağlantı kuralı ihlali (ayrıntı rapora yazılmaz)');
+});
+
+test('H1: beklenmeyen sunucu adı (proje referansıyla) rules raporuna yazılmaz; bağlanılmadan durulur',async()=>{
+  const ref='abcdefghijklmnopqrst';
+  class NoConnect{constructor(){throw Error('bağlanılmamalıydı');}}
+  for(const host of [`db.${ref}.supabase.co`,`aws-0-eu-central-1.pooler.supabase.com.${ref}.example`,`${ref}.supabase.co`]){
+    const x=await g19Check({conn:{host,port:5432,user:'nakgo_bootstrap_reader.'+ref,password:'S3cr3t-xyz',database:'postgres',sslmode:'verify-full',sslrootcert:WRONG_CA},
+      Client:NoConnect,localPg:'localhost',poolerMode:'session'});
+    assert.equal(x.status,'failed');assert.deepEqual(x.checks.map(c=>c.code),['rules']);
+    assert.match(x.checks[0].detail,/beklenmeyen sunucu: \*\.pooler\.supabase\.com/);
+    const j=JSON.stringify(x);
+    for(const secret of [host,ref,'S3cr3t-xyz','supabase.co"'])assert.ok(!j.includes(secret),`sızıntı (${secret}): ${j}`);
   }
 });
 
@@ -95,6 +141,10 @@ test('G19 denetimi gerçek TLS (verify-full) ile',async t=>{
     await adm.query(`alter role ${ROLE} password 'test-only-reader'`);
     const conn={host:'localhost',port,user:ROLE,password:'test-only-reader',database:'postgres',sslmode:'verify-full',sslrootcert:path.join(certs,'ca.pem')};
     const local=process.env.NAKGO_PG_HOST;
+    // O1: gerçek testte etkili sızıntı kontrolü. Rapor JSON'unda kullanıcı/rol adı, parola, sunucu adı, IP, port, sertifika
+    // yolu ve yönetici rol adı geçmemeli (değerler bu testin gerçek bağlantı ayarlarından alınır).
+    const secrets=()=>[ROLE,emul,'nakgo_g19_weak','test-only','localhost','127.0.0.1','::1',String(port),certs,path.basename(certs),cl.admin];
+    const assertNoLeak=(report,what)=>{const j=JSON.stringify(report);for(const sv of secrets())assert.ok(!j.includes(sv),`${what}: '${sv}' rapora sızdı: ${j}`);};
     const run=(over={},opts={})=>g19Check({conn:{...conn,...over},pgBin,allowLocal:true,localPg:local,poolerMode:'session',...opts});
     const byCode=x=>Object.fromEntries(x.checks.map(c=>[c.code,c]));
 
@@ -105,15 +155,15 @@ test('G19 denetimi gerçek TLS (verify-full) ile',async t=>{
       assert.match(byCode(x).pg_dump.detail,/şema öğesi/);
       assert.equal(byCode(x).session_mode.kind,'probe','oturum modu yoklamadır, kanıt olarak raporlanmaz');
       assert.match(byCode(x).session_mode.detail,/kesin kanıt değil/);
-      assert.doesNotMatch(JSON.stringify(x),/test-only|localhost|127\.0\.0\.1/,'raporda parola ya da sunucu adı yok');
+      assertNoLeak(x,'olumlu rapor');
       const left=fs.readdirSync(os.tmpdir()).filter(f=>f.startsWith('nakgo-g19-'));
       assert.deepEqual(left,[],'geçici şema dökümü silindi');
     });
 
     await t.test('kurallar: verify-full değil, kök sertifika yok ya da kullanıcı bootstrap rolü değil → bağlanmadan durur',async()=>{
-      for(const [over,re] of [[{sslmode:'require'},/verify-full/],[{sslrootcert:path.join(certs,'yok.pem')},/kök sertifika/],[{user:emul,password:'test-only-emul'},/kullanıcı nakgo_bootstrap_reader değil/]]){
+      for(const [over,re] of [[{sslmode:'require'},/verify-full/],[{sslrootcert:path.join(certs,'yok.pem')},/kök sertifika/],[{user:emul,password:'test-only-emul'},/kullanıcı bootstrap rolü değil/]]){
         const x=await run(over);
-        assert.equal(x.status,'failed');assert.deepEqual(x.checks.map(c=>c.code),['rules']);assert.match(x.checks[0].detail,re);
+        assert.equal(x.status,'failed');assert.deepEqual(x.checks.map(c=>c.code),['rules']);assert.match(x.checks[0].detail,re);assertNoLeak(x,'kurallar raporu');
       }
     });
 
@@ -129,6 +179,7 @@ test('G19 denetimi gerçek TLS (verify-full) ile',async t=>{
       const x=await run({user:'nakgo_g19_weak',password:'test-only-weak'},{expectRole:'nakgo_g19_weak'});
       const c=byCode(x);assert.equal(x.status,'failed');assert.equal(c.role.ok,false);
       for(const re of [/BYPASSRLS yok/,/üyelikler/,/yazma yetkisi/,/salt okunur varsayılan yok/,/INHERIT/])assert.match(c.role.detail,re);
+      assertNoLeak(x,'fazla yetkili rol raporu');assert.doesNotMatch(c.role.detail,/pg_write_all_data/,'üyelik adları yazılmaz');
     });
 
     await t.test('oturum modu yoklaması geçse de panel teyidi (NAKGO_G19_POOLER_MODE=session) yoksa sonuç başarısızdır',async()=>{
@@ -186,7 +237,7 @@ test('G19 denetimi gerçek TLS (verify-full) ile',async t=>{
       try{
         const x=await run();const c2=byCode(x);
         assert.equal(c2.connect.ok,false);assert.match(c2.connect.detail,/giriş yapamıyor \(28000\)/);
-        assert.doesNotMatch(JSON.stringify([bad,x]),/test-only|localhost|127\.0\.0\.1|nakgo_bootstrap_reader\./);
+        assertNoLeak(bad,'yanlış parola raporu');assertNoLeak(x,'NOLOGIN raporu');
       }finally{await adm.query(`alter role ${ROLE} login`);}
     });
 
