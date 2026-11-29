@@ -98,7 +98,7 @@ Production Free planda; platform yedeği yok. Bekleyen migration'lar ve yedek ro
 5. Şifreli yedeğin iki çevrim dışı yerde saklanması.
 6. Gerçek yedeğin çevrim dışı makinede geri yükleme ve migration provası
    ([migration-rehearsal.md](backup/runbooks/migration-rehearsal.md)).
-7. Bekleyen 19 migration'ın Production'a uygulanması (prova raporuna bakılarak, ayrı karar).
+7. Bekleyen 20 migration'ın Production'a uygulanması (prova raporuna bakılarak, ayrı karar).
 8. B7'ye geçiş öncesi ayrı iş: sayım fonksiyonunun `guard_stop_if_rows_pending` tablolarını sayması ve `cron.job` ile
    migration geçmişi için dışa aktarma fonksiyonları (yeni migration + korumalı a1 testinin incelemeli bakımı). O zamana
    kadar B7 kipi Production'da güvenli tarafta durur.
