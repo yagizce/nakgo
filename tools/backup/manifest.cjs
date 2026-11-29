@@ -12,6 +12,7 @@
  * Manifest şifresizdir: aşama nedenleri YALNIZ safeReason'dan geçerek yazılır (ham hata metni yalnız terminale gider). */
 'use strict';
 const {sign,verify}=require('./crypto.cjs');
+const {redactConn}=require('./safe-error.cjs');
 const NAMESPACE='nakgo-backup-manifest/v1';
 const DATA_STAGES=['preflight','dump','restore_test','legal','encryption','upload'];
 
@@ -42,6 +43,7 @@ function safeReason(input){
   let s;
   try{s=flatText(input);}catch{return '[hata metni okunamadı]';}
   if(typeof s!=='string')return '[hata metni okunamadı]';
+  s=redactConn(s);   // bağlantı bilgisi kalıpları (sunucu adı, IP, bağlantı dizesi, kullanıcı): B-2026-11-29-1
   let capped=false;
   if(s.length>REASON_INPUT_MAX){s=s.slice(0,REASON_INPUT_MAX-64);capped=true;}   // kesik son parça hiç yazılmaz
   s=s.replace(/\r?\n|\r/g,' | ').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,' ')

@@ -31,9 +31,8 @@ const D=require('./dump.cjs');
 
 const EXPECT_ROLE='nakgo_bootstrap_reader';
 const WRONG_CA=path.join(__dirname,'../../ops/backup/g19-wrong-ca.pem');
-const tlsCode=/^(ERR_TLS|UNABLE_TO|SELF_SIGNED|DEPTH_ZERO|CERT_|ERR_SSL)/;
-// Yalnız TLS'e özgü ifadeler: yalın "certificate" kelimesi aranmaz (ör. kullanıcı adında geçebilir).
-const tlsMessage=/self[- ]signed certificate|unable to (get|verify) (local issuer|the first) certificate|certificate (verify failed|has expired|is not yet valid|signature failure)|altnames|Hostname\/IP does not match|server certificate for .* does not match host name|SSL error|SSL SYSCALL error/i;
+// Hata ayrıntısı (errorDetail) ve TLS kalıpları ortak modülde: dump/bootstrap çıktıları da aynı sabit metinleri kullanır.
+const {errorDetail,tlsCode,tlsMessage}=require('./safe-error.cjs');
 
 /* Kural mesajları: dump.cjs validateConn'dan gelir; yalnız bilinen sabit mesajlar rapora geçer. Sunucu adı taşıyan
  * "beklenmeyen sunucu: <ad>" sabit metne çevrilir; bilinmeyen bir mesaj (ileride eklenebilecek) genel metne düşer. */
@@ -43,48 +42,6 @@ const SAFE_RULES=new Set(['bağlantı bilgisi eksik','yerel sunucuya yalnız tes
 function safeRule(p){
   if(/^beklenmeyen sunucu/.test(p))return 'beklenmeyen sunucu: *.pooler.supabase.com (Session pooler) olmalı; ad rapora yazılmaz';
   return SAFE_RULES.has(p)?p:'bağlantı kuralı ihlali (ayrıntı rapora yazılmaz)';
-}
-
-/* Hata ayrıntısı: ham mesaj (sunucu adı, kullanıcı, bağlantı dizesi taşıyabilir) ASLA rapora yazılmaz. Yalnız bilinen
- * hata türleri sabit metinle ve kodlarıyla adlandırılır; mesaj yalnız sınıflandırmak için okunur. pg_dump/pg_restore
- * stderr metni de aynı yoldan geçer. */
-const SQLSTATE={
-  '28P01':'Parola doğrulaması başarısız (28P01)',
-  '3D000':'Veritabanı bulunamadı (3D000): PGDATABASE postgres olmalı',
-  '53300':'Bağlantı sınırı aşıldı (53300): rolün (en fazla 3) ya da sunucunun sınırı; açık oturumları kapatın',
-  '42501':'Yetki reddi (42501): rol yetkileri betikle oluşturulandan farklı',
-  '25006':'Salt okunur işlemde yazma denendi (25006)',
-  '57014':'Sorgu zaman aşımı (57014)',
-  '55P03':'Kilit zaman aşımı (55P03)',
-  '08P01':'Protokol hatası (08P01): havuzlayıcı ya da port yanlış olabilir',
-};
-const NET=new Set(['ECONNREFUSED','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','ECONNRESET','EHOSTUNREACH','ENETUNREACH']);
-function errorDetail(error){
-  const code=String(error?.code||'');
-  const message=String(error?.message||error||'');
-  // Sıra önemli: önce kimlik/yetkilendirme (kod ya da kesin ifade), sonra Supavisor ve bağlantı sınırı, sonra TLS, en son
-  // genel ağ ifadeleri. Böylece ör. kullanıcı adında "certificate" geçen bir parola hatası TLS sanılmaz, pg_dump'ın
-  // "connection to server … failed: … too many clients" iletisi ağ hatası sanılmaz.
-  if(code==='28000'||/not permitted to log in|no pg_hba\.conf entry/i.test(message)){
-    if(/not permitted to log in/i.test(message))return 'Rol giriş yapamıyor (28000): NOLOGIN ya da kaldırılmış';
-    return 'Yetkilendirme reddi (28000)';
-  }
-  if(code==='28P01'||/password authentication failed/i.test(message))return SQLSTATE['28P01'];
-  if(/tenant or user not found/i.test(message))return 'Supavisor: kiracı ya da kullanıcı bulunamadı (PGUSER <rol>.<proje-ref> biçiminde ve rol oluşturulmuş olmalı)';
-  if(/max client connections reached|MaxClientsInSessionMode/i.test(message))return 'Supavisor bağlantı sınırı aşıldı: açık oturumları kapatın';
-  if(/EDBHANDLEREXITED/.test(message))return 'Supavisor veritabanına bağlanamadı (EDBHANDLEREXITED)';
-  if(/authentication error,? reason/i.test(message))return 'Supavisor kimlik doğrulama hatası (parola ya da kullanıcı)';
-  if(code==='53300'||/too many clients already|remaining connection slots|too many connections/i.test(message))return SQLSTATE['53300'];
-  if(tlsCode.test(code)||tlsMessage.test(message))return 'TLS certificate doğrulaması başarısız';
-  if(Object.hasOwn(SQLSTATE,code))return SQLSTATE[code];
-  if(NET.has(code))return `Bağlantı başarısız (${code})`;
-  if(/server version mismatch|aborting because of server version/i.test(message))return 'pg_dump sürümü sunucuyla uyumsuz';
-  if(/invalid snapshot identifier|could not import the requested snapshot/i.test(message))return 'Anlık görüntü içe alınamadı';
-  // Yerel dosya hatası (işletim sistemi "Permission denied", büyük P) ile veritabanı yetki reddi ("permission denied for …") ayrı.
-  if(/could not (open|create|write to|close) (output )?(file|directory)|: Permission denied\b/.test(message))return 'Yerel dosya ya da klasör yazılamadı (geçici klasör izni)';
-  if(/permission denied for /i.test(message))return SQLSTATE['42501'];
-  if(/could not translate host name|could not connect to server|connection to server .* failed/i.test(message))return 'Bağlantı başarısız (sunucu adı ya da ağ)';
-  return 'İşlem başarısız; ilgili kontrolün runbook adımını inceleyin';
 }
 
 function connFromEnv(e=process.env){
