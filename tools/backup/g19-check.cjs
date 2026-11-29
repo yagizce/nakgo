@@ -31,16 +31,17 @@ const D=require('./dump.cjs');
 
 const EXPECT_ROLE='nakgo_bootstrap_reader';
 const WRONG_CA=path.join(__dirname,'../../ops/backup/g19-wrong-ca.pem');
-const tlsCode=/^(ERR_TLS|UNABLE_TO|SELF_SIGNED|DEPTH_ZERO|CERT_|ERR_SSL)/;
-const tlsMessage=/certificate|self[- ]signed|altnames|Hostname\/IP/i;
+// Hata ayrıntısı (errorDetail) ve TLS kalıpları ortak modülde: dump/bootstrap çıktıları da aynı sabit metinleri kullanır.
+const {errorDetail,tlsCode,tlsMessage}=require('./safe-error.cjs');
 
-function errorDetail(error){
-  const code=error?.code||'';
-  const message=String(error?.message||error);
-  if(tlsCode.test(code)||tlsMessage.test(message))return 'TLS certificate doğrulaması başarısız';
-  if(code==='28P01')return 'Parola doğrulaması başarısız (28P01)';
-  if(code==='ECONNREFUSED'||code==='ETIMEDOUT'||code==='ENOTFOUND')return `Bağlantı başarısız (${code})`;
-  return 'İşlem başarısız; ilgili kontrolün runbook adımını inceleyin';
+/* Kural mesajları: dump.cjs validateConn'dan gelir; yalnız bilinen sabit mesajlar rapora geçer. Sunucu adı taşıyan
+ * "beklenmeyen sunucu: <ad>" sabit metne çevrilir; bilinmeyen bir mesaj (ileride eklenebilecek) genel metne düşer. */
+const SAFE_RULES=new Set(['bağlantı bilgisi eksik','yerel sunucuya yalnız testlerde bağlanılır',
+  'port 6543 Supavisor İŞLEM modu: döküm yalnız oturum modunda (5432) alınır','port 5432 olmalı (Supavisor oturum modu)',
+  'sslmode=verify-full zorunlu','kök sertifika dosyası yok','kullanıcı bootstrap rolü değil (PGUSER <rol>.<proje-ref>)']);
+function safeRule(p){
+  if(/^beklenmeyen sunucu/.test(p))return 'beklenmeyen sunucu: *.pooler.supabase.com (Session pooler) olmalı; ad rapora yazılmaz';
+  return SAFE_RULES.has(p)?p:'bağlantı kuralı ihlali (ayrıntı rapora yazılmaz)';
 }
 
 function connFromEnv(e=process.env){
@@ -91,8 +92,8 @@ async function g19Check({conn,expectRole=EXPECT_ROLE,pgBin=process.env.NAKGO_PG_
   const rules=D.validateConn(conn,{allowLocal});
   if(conn&&conn.sslmode!=='verify-full')rules.push('sslmode=verify-full zorunlu');
   if(conn&&(!conn.sslrootcert||!fs.existsSync(conn.sslrootcert)))rules.push('kök sertifika dosyası yok');
-  if(conn&&roleOfUser(conn.user)!==expectRole)rules.push(`kullanıcı ${expectRole} değil`);
-  if(!add('rules',!rules.length,rules.join('; ')||undefined))return done();
+  if(conn&&roleOfUser(conn.user)!==expectRole)rules.push('kullanıcı bootstrap rolü değil (PGUSER <rol>.<proje-ref>)');
+  if(!add('rules',!rules.length,rules.map(safeRule).join('; ')||undefined))return done();
   let cfg;try{cfg=D.clientConfig(conn);D.newClient(Client,cfg);}catch(e){add('rules',false,errorDetail(e));return done();}
   // 2. Olumsuz TLS: yanlış kök sertifika ve sunucu adı uyuşmazlığı. Parola TLS doğrulandıktan sonra gönderilir.
   const wrong=await tryConnect(Client,{...cfg,ssl:{...cfg.ssl,ca:fs.readFileSync(WRONG_CA,'utf8')}});
@@ -114,16 +115,17 @@ async function g19Check({conn,expectRole=EXPECT_ROLE,pgBin=process.env.NAKGO_PG_
         has_schema_privilege(r.oid,'public','CREATE') or coalesce(has_schema_privilege(r.oid,'private','CREATE'),false) create_schema
       from pg_roles r where r.rolname=current_user`)).rows[0];
     const roleProblems=[];
-    if(r.cu!==expectRole||r.su!==expectRole)roleProblems.push('bağlanan rol beklenen değil: '+r.cu);
+    // Rapor: sunucudan gelen rol adı ve üyelik adları yazılmaz (yalnız evet/hayır ve sayılar).
+    if(r.cu!==expectRole||r.su!==expectRole)roleProblems.push('bağlanan rol beklenen bootstrap rolü değil');
     if(r.rolsuper||r.rolcreaterole||r.rolcreatedb||r.rolreplication)roleProblems.push('ayrıcalıklı öznitelik');
     if(!r.rolbypassrls)roleProblems.push('BYPASSRLS yok: RLS eksik okumaya yol açar');
     if(r.rolinherit)roleProblems.push('INHERIT olmamalı');
-    if(JSON.stringify(r.member_of)!==JSON.stringify(['pg_read_all_data']))roleProblems.push('üyelikler: '+JSON.stringify(r.member_of));
+    if(JSON.stringify(r.member_of)!==JSON.stringify(['pg_read_all_data']))roleProblems.push(`üyelikler beklenenden farklı (${(r.member_of||[]).length} üyelik; yalnız pg_read_all_data olmalı)`);
     if(r.writable!==0)roleProblems.push(`${r.writable} tabloda yazma yetkisi`);
     if(r.create_schema)roleProblems.push('şemada CREATE yetkisi');
     if(r.ro0!=='on')roleProblems.push('rol düzeyinde salt okunur varsayılan yok');
     if(!r.rolvaliduntil||new Date(r.rolvaliduntil)<=new Date()||new Date(r.rolvaliduntil)>new Date(Date.now()+14*86400000))roleProblems.push('geçerlilik süresi şimdiden sonra ve en fazla 14 gün olmalı');
-    add('role',!roleProblems.length,roleProblems.join('; ')||`${r.cu}, PostgreSQL ${r.major}`);
+    add('role',!roleProblems.length,roleProblems.join('; ')||`beklenen bootstrap rolü, PostgreSQL ${r.major}`);
     try{add('read_only',(await D.enforceReadOnly(a))==='on');}catch(e){add('read_only',false,errorDetail(e));}
     // 4. Oturum modu: yalnız YOKLAMA (kesin kanıt değil) + sahibin panelden teyidi (zorunlu).
     const probe=await sessionModeProbe(a,async()=>{const x=new Client(cfg);x.on('error',()=>{});await x.connect();return x;});
@@ -171,7 +173,7 @@ async function g19Check({conn,expectRole=EXPECT_ROLE,pgBin=process.env.NAKGO_PG_
   return done();
 }
 
-module.exports={g19Check,sessionModeProbe,connFromEnv,roleOfUser,EXPECT_ROLE,WRONG_CA};
+module.exports={g19Check,sessionModeProbe,errorDetail,safeRule,connFromEnv,roleOfUser,EXPECT_ROLE,WRONG_CA};
 
 if(require.main===module){
   (async()=>{

@@ -8,13 +8,14 @@
 const B=require('./bootstrap.cjs');
 const {preflightAudit}=require('./run.cjs');
 const PA=require('./privilege-audit.cjs');
+const {safeError,envConn}=require('./safe-error.cjs');
 
 /** K6b ön kontrolü: önce A1 (yedek rolünün yetkileri izin listesiyle aynı), sonra ortak ön koşullar (fonksiyonlar VAR). */
 async function k6bPreflight({conn,approval,allowLocal=false,Client,allowlist}){
   if(conn&&conn.user&&/^postgres(\.|$)/.test(conn.user))return {status:'failed',reason:'K6b yalnız yedek rolüyle alınır (postgres değil)'};
   Client=Client||require('pg').Client;allowlist=allowlist||PA.loadAllowlist();
   let ev;
-  try{ev=await preflightAudit({conn,Client,allowlist,allowLocal});}catch(e){return {status:'failed',reason:'A1 yetki denetimi: '+e.message};}
+  try{ev=await preflightAudit({conn,Client,allowlist,allowLocal});}catch(e){return {status:'failed',reason:'A1 yetki denetimi: '+safeError(e,conn)};}
   if(!ev||ev.decision!=='ok')return {status:'failed',reason:'A1 yetki denetimi "ok" değil: '+(ev&&ev.decision)};
   return B.preflight({conn,approval,allowLocal,Client,kind:'k6b'});
 }
@@ -22,4 +23,4 @@ const runK6b=opts=>B.runManual({...opts,kind:'k6b',preflightHook:()=>k6bPrefligh
 
 module.exports={runK6b,k6bPreflight};
 
-if(require.main===module)B.cli('k6b',process.argv.slice(2),{preflightHookFor:o=>()=>k6bPreflight(o)}).catch(e=>{console.error('k6b durdu: '+e.message);process.exitCode=1;});
+if(require.main===module)B.cli('k6b',process.argv.slice(2),{preflightHookFor:o=>()=>k6bPreflight(o)}).catch(e=>{console.error('k6b durdu: '+safeError(e,envConn()));process.exitCode=1;});

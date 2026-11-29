@@ -31,6 +31,7 @@
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
 const {SNAPSHOT_SQL}=require('../db-lib.cjs');
 const {sha256}=require('./crypto.cjs');
+const {safeError,ownError}=require('./safe-error.cjs');
 const {scopeDDL,exportScope,exportMeta,EXPORT_SETTINGS,directFrom,unclassifiedTables,inventoryProblems,guardList,guardKey,directGuardCounts,relExists}=require('./scope-export.cjs');
 
 const isLocalHost=h=>typeof h==='string'&&(h.startsWith('/')||['localhost','127.0.0.1','::1'].includes(h));
@@ -40,7 +41,7 @@ function validateConn(conn,{allowLocal=false,expectedHostSuffix='.pooler.supabas
   if(!conn||!conn.host)problems.push('bağlantı bilgisi eksik');
   else if(isLocalHost(conn.host)){if(!allowLocal)problems.push('yerel sunucuya yalnız testlerde bağlanılır');}
   else{
-    if(!conn.host.endsWith(expectedHostSuffix))problems.push('beklenmeyen sunucu: '+conn.host);
+    if(!conn.host.endsWith(expectedHostSuffix))problems.push('beklenmeyen sunucu: *'+expectedHostSuffix+' olmalı (Session pooler); sunucu adı yazılmaz');
     if(Number(conn.port)===6543)problems.push('port 6543 Supavisor İŞLEM modu: döküm yalnız oturum modunda (5432) alınır');
     else if(Number(conn.port)!==5432)problems.push('port 5432 olmalı (Supavisor oturum modu)');
     if(conn.sslmode!=='verify-full')problems.push('sslmode=verify-full zorunlu');
@@ -79,14 +80,14 @@ function newClient(Client,cfg){
   let pg=null;try{pg=require('pg');}catch{}
   if(pg){
     const v=require('pg/package.json').version;
-    if(v!==PG_CLIENT_VERSION)throw Error(`node-pg sürümü ${v}; desteklenen ${PG_CLIENT_VERSION} (npm ci --prefix ops/backup/ci)`);
+    if(v!==PG_CLIENT_VERSION)throw ownError(`node-pg sürümü ${v}; desteklenen ${PG_CLIENT_VERSION} (npm ci --prefix ops/backup/ci)`,'nakgo_client');
   }
   const c=new Client(cfg);
   if((pg&&c instanceof pg.Client)||(c&&c.connectionParameters)){
-    if(!c.connectionParameters||typeof c.getStartupConf!=='function')throw Error('node-pg istemcisi beklenen yapıda değil: başlangıç parametreleri denetlenemiyor');
+    if(!c.connectionParameters||typeof c.getStartupConf!=='function')throw ownError('node-pg istemcisi beklenen yapıda değil: başlangıç parametreleri denetlenemiyor','nakgo_client');
     c.connectionParameters.options=undefined;
-    if('options' in c.getStartupConf())throw Error('başlangıç parametresi (options) kaldırılamadı');
-    if(c.connectionParameters.ssl!==(cfg.ssl===undefined?c.connectionParameters.ssl:cfg.ssl))throw Error('TLS yapılandırması istemciye aynen geçmedi');
+    if('options' in c.getStartupConf())throw ownError('başlangıç parametresi (options) kaldırılamadı','nakgo_client');
+    if(c.connectionParameters.ssl!==(cfg.ssl===undefined?c.connectionParameters.ssl:cfg.ssl))throw ownError('TLS yapılandırması istemciye aynen geçmedi','nakgo_client');
   }
   return c;
 }
@@ -96,10 +97,10 @@ const PG_DUMP_TRANSACTION='SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ
  * kök sertifika dosyası, sertifika zinciri ve sunucu adı doğrulaması zorunlu. Yerel test sunucusu (soket/localhost) aynen kalır.
  * Bağlantı kurallarının tamamı (sunucu adı, port) validateConn'dadır ve bağlantıdan ÖNCE çağrılmalıdır. */
 function clientConfig(conn){
-  if(!conn||!conn.host)throw Error('bağlantı bilgisi eksik');
+  if(!conn||!conn.host)throw ownError('bağlantı bilgisi eksik','nakgo_config');
   if(!isLocalHost(conn.host)){
-    if(conn.sslmode!=='verify-full')throw Error('uzak bağlantı yalnız sslmode=verify-full ile kurulur');
-    if(!conn.sslrootcert||!fs.existsSync(conn.sslrootcert))throw Error('uzak bağlantı için kök sertifika dosyası gerekli');
+    if(conn.sslmode!=='verify-full')throw ownError('uzak bağlantı yalnız sslmode=verify-full ile kurulur','nakgo_config');
+    if(!conn.sslrootcert||!fs.existsSync(conn.sslrootcert))throw ownError('uzak bağlantı için kök sertifika dosyası gerekli','nakgo_config');
   }
   const c={host:conn.host,port:Number(conn.port||5432),user:conn.user,password:conn.password,database:conn.database||'postgres',application_name:'nakgo-backup'};
   if(conn.sslmode==='verify-full')c.ssl={rejectUnauthorized:true,ca:fs.readFileSync(conn.sslrootcert,'utf8'),servername:conn.host};
@@ -241,18 +242,19 @@ async function snapshotDump({conn,scope,outDir,pgBin,allowLocal=false,delayBefor
   fs.mkdirSync(outDir,{recursive:true,mode:0o700});
   const started=Date.now();
   let cfg;
-  try{cfg=clientConfig(conn);}catch(e){return {status:'failed',stage:'connection',reasons:[e.message]};}
+  try{cfg=clientConfig(conn);}catch(e){return {status:'failed',stage:'connection',reasons:[safeError(e,conn)]};}
   let c;
-  try{c=newClient(Client,cfg);}catch(e){return {status:'failed',stage:'connection',reasons:[e.message]};}
+  try{c=newClient(Client,cfg);}catch(e){return {status:'failed',stage:'connection',reasons:[safeError(e,conn)]};}
   // Bağlantı boştayken koparsa (bakım, sonlandırma) 'error' olayı dinleyicisiz kalırsa süreci çökertir; sorgu zaten
   // hata döndürür ve aşama başarısız raporlanır.
   c.on('error',()=>{});
-  await c.connect();
+  // Bağlanamama da sonuç olarak döner (aşama adı önceki davranışla aynı: exception); ham ileti yazılmaz.
+  try{await c.connect();}catch(e){await c.end().catch(()=>{});return {status:'failed',stage:'exception',reasons:[safeError(e,conn)]};}
   let s1Open=false;
   // Sinyalde (abort.cjs): kaynak bağlantısı kapatılır; anlık görüntü işlemi sunucuda geri alınır.
   const unregS1=require('./abort.cjs').register('kaynak S1 bağlantısı',async()=>{await c.end();});
   try{
-    try{await enforceReadOnly(c);}catch(e){return {status:'failed',stage:'read_only',reasons:[e.message]};}
+    try{await enforceReadOnly(c);}catch(e){return {status:'failed',stage:'read_only',reasons:[safeError(e,conn)]};}
     const serverMajor=Number((await c.query(`select current_setting('server_version_num')::int/10000 v`)).rows[0].v);
     for(const tool of ['pg_dump','pg_restore']){
       const m=await toolMajor(tool,pgBin);
@@ -366,7 +368,7 @@ async function snapshotDump({conn,scope,outDir,pgBin,allowLocal=false,delayBefor
     const dumps={};
     const a=await run(binPath('pg_dump',pgBin),['-Fc','--no-password',...snapArgs,...scope.full_schemas.flatMap(s=>['-n',s]),'-f',path.join(outDir,'A.dump')],{env});
     dumps.A={code:a.code,stderr:a.err.slice(-2000)};
-    if(a.code!==0)return {status:'failed',stage:'pg_dump',reasons:['tam şema dökümü başarısız: '+a.err.trim().split('\n').slice(-3).join(' | ')]};
+    if(a.code!==0)return {status:'failed',stage:'pg_dump',reasons:['tam şema dökümü başarısız: '+safeError(a.err,conn)]};
     await c.query('rollback');s1Open=false;
     const source={
       version:1,snapshot_id:snap.id,txid_snapshot:snap.txid_snapshot,taken_at:snap.taken_at,
@@ -382,7 +384,7 @@ async function snapshotDump({conn,scope,outDir,pgBin,allowLocal=false,delayBefor
     fs.writeFileSync(path.join(outDir,'source.json'),JSON.stringify(source,null,1),{mode:0o600});
     return {status:'ok',source};
   }catch(e){
-    return {status:'failed',stage:'exception',reasons:[e.message]};
+    return {status:'failed',stage:'exception',reasons:[safeError(e,conn)]};
   }finally{
     if(s1Open)await c.query('rollback').catch(()=>{});
     await c.end().catch(()=>{});
