@@ -13,6 +13,7 @@ const {restoreAndVerify}=require('./restore-verify.cjs');
 const {packBundle,encryptFile}=require('./encrypt.cjs');
 const {buildManifest,signManifest}=require('./manifest.cjs');
 const {sha256}=require('./crypto.cjs');
+const {safeError}=require('./safe-error.cjs');
 
 /** Aşama nedeni (yalnız bellekte ve terminalde; ham). Manifeste buildManifest → safeReason ile temizlenerek geçer.
  * Burada kesilmez: kesim temizlemeden ÖNCE yapılırsa yarım kalan bir değer maskelenmeden kalabilir. */
@@ -45,7 +46,7 @@ async function runBackup({conn,scope,store,recipientsFile,pinnedRecipientsSha256
     const bundle=path.join(work,'bundle');
     let d;
     try{d=await snapshotDump({conn,scope,outDir:bundle,pgBin,allowLocal,...dumpOptions});}
-    catch(e){d={status:'failed',stage:'exception',reasons:[e.message]};}// ör. bağlantı kurulamadı
+    catch(e){d={status:'failed',stage:'exception',reasons:[safeError(e,conn)]};}// ör. bağlantı kurulamadı
     stages.dump=d.status==='ok'?{status:'ok'}:{status:'failed',code:d.stage,reason:(d.reasons||[]).join('; ')};
     if(d.status!=='ok'){skipRest('dump');return await finish();}
     source=d.source;
@@ -70,11 +71,11 @@ async function runBackup({conn,scope,store,recipientsFile,pinnedRecipientsSha256
         const back=await store.get(keys.data);
         stages.upload=back&&sha256(back)===enc.ciphertext_sha256?{status:'ok'}:{status:'failed',code:put.ok?'roundtrip':'put_412',reason:put.ok?'geri okunan nesnenin hash\'i farklı':'aynı adla başka nesne var'};
       }
-    }catch(e){stages.upload={status:'failed',code:'exception',reason:e.message};}
+    }catch(e){stages.upload={status:'failed',code:'exception',reason:safeError(e,conn)};}
     return await finish();
   }finally{
     try{fs.rmSync(work,{recursive:true,force:true});extra.plaintext_cleanup={status:fs.existsSync(work)?'failed':'ok'};}
-    catch(e){extra.plaintext_cleanup={status:'failed',reason:e.message};}
+    catch(e){extra.plaintext_cleanup={status:'failed',reason:safeError(e,conn)};}
     if(extra.plaintext_cleanup.status==='ok')unregWork();
   }
   async function finish(){
@@ -85,14 +86,14 @@ async function runBackup({conn,scope,store,recipientsFile,pinnedRecipientsSha256
       return {verified:manifest.verified,stages,extra,manifest,keys,restore_checks:restoreChecks,restore_notes:restoreNotes,source_summary:manifest.source,txid_snapshot:source&&source.txid_snapshot||null};
     }
     let signed=null;
-    try{signed=signManifest(manifest,k1);extra.manifest_signature={status:'ok'};}catch(e){extra.manifest_signature={status:'failed',reason:e.message};}
+    try{signed=signManifest(manifest,k1);extra.manifest_signature={status:'ok'};}catch(e){extra.manifest_signature={status:'failed',reason:safeError(e,conn)};}
     if(signed){
       try{
         const body=Buffer.from(JSON.stringify(signed));
         const p=await store.put(keys.manifest,body,{ifNoneMatch:true});
         const landed=p.ok||(p.status===412&&p.ambiguous&&(await store.get(keys.manifest)||Buffer.alloc(0)).equals(body));
         extra.manifest_upload=landed?{status:'ok',key:keys.manifest}:{status:'failed',code:'put_'+p.status};
-      }catch(e){extra.manifest_upload={status:'failed',reason:e.message};}
+      }catch(e){extra.manifest_upload={status:'failed',reason:safeError(e,conn)};}
     }
     return {verified:manifest.verified,stages,extra,manifest:signed||manifest,keys,restore_checks:restoreChecks,restore_notes:restoreNotes,source_summary:manifest.source};
   }

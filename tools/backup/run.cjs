@@ -32,6 +32,7 @@ const {recipientsSha256}=require('./encrypt.cjs');
 const C=require('./checkpoint.cjs');
 const J=require('./deletion-journal.cjs');
 const SM=require('./state-machine.cjs');
+const {safeError,ownError}=require('./safe-error.cjs');
 
 const DELETION_NS='nakgo-backup-deletion/v1';
 const root=path.join(__dirname,'..','..');
@@ -87,7 +88,7 @@ async function readInbox(store,prefix){
  * Ortamdaki PGOPTIONS bu bağlantıya aktarılmaz (newClient). */
 async function preflightAudit({conn,Client,allowlist,allowLocal=false}){
   const rules=validateConn(conn,{allowLocal});
-  if(rules.length)throw Error('bağlantı kuralları: '+rules.join('; '));
+  if(rules.length)throw ownError('bağlantı kuralları: '+rules.join('; '),'nakgo_rules');
   const c=newClient(Client,clientConfig(conn));
   c.on('error',()=>{});// kopan bağlantı süreci çökertmez; sorgu hatası denetim hatası sayılır
   await c.connect();
@@ -128,7 +129,7 @@ async function runAll(cfg){
   // 2. A1
   let evaluation=null,preflight;
   try{evaluation=await preflightImpl({conn,Client,allowlist,allowLocal});}
-  catch(e){preflight={status:'failed',code:'audit_error',reason:e.message};}
+  catch(e){preflight={status:'failed',code:'audit_error',reason:safeError(e,conn)};}
   if(evaluation){
     if(evaluation.decision==='ok')preflight={status:'ok'};
     else if(evaluation.decision==='stop_nonwaivable')preflight={status:'failed',code:'stop_nonwaivable',reason:evaluation.nonwaivable.map(x=>x.code).join(',')};
@@ -160,7 +161,7 @@ async function runAll(cfg){
     hooks:{
       preflight:async()=>preflight,
       legal:async db=>{
-        try{state=await extractState((s,a)=>db.query(s,a));}catch(e){legalError=e.message;return {ok:false,detail:'yasal durum okunamadı'};}
+        try{state=await extractState((s,a)=>db.query(s,a));}catch(e){legalError=safeError(e,conn);return {ok:false,detail:'yasal durum okunamadı'};}
         if(state.absent)return expectLegal?{ok:false,detail:'yasal tablolar bekleniyordu ama yok'}:{na:true};
         return {ok:true,detail:'yasal durum okundu'};
       },
@@ -171,7 +172,7 @@ async function runAll(cfg){
   // 5. Silme günlüğü denetimi + A3. Sonuçsuz ya da geçersiz silme niyeti bulgudur ve olay açar.
   let journal={findings:[],unresolved:[],intents:0},journalError=null;
   const chainNow=await C.readChain(store,{trustedK1});
-  if(chainNow.ok){try{journal=await J.audit(store,{trustedK1,headers:chainNow.headers});}catch(e){journalError=e.message;}}
+  if(chainNow.ok){try{journal=await J.audit(store,{trustedK1,headers:chainNow.headers});}catch(e){journalError=safeError(e);}}
   const observed=state&&!(state.absent&&expectLegal)?state:'carry';
   const releases=await readInbox(store,'audit/inbox/releases/');
   const adv=await advance({...chainArgs,now,state:observed,evaluation:evaluation||undefined,releaseDocs:releases.docs,attachmentPrefix:'audit/deletions/',
@@ -227,7 +228,7 @@ async function runAll(cfg){
   const decision=sign(DELETION_NS,{version:1,run_id:runId,at:now.toISOString(),allowed:del.allowed,blockers,due:plan.due.length,
     intent_seq:del.intent_written?adv.seq:null,checkpoint_seq:adv.ok?adv.seq:null,invalid_manifests:cov.invalid.length,reconciled},k1.privateKey,k1.keyId);
   let recordWrite;
-  try{recordWrite=await store.put('audit/deletions/decisions/'+runId+'.json',Buffer.from(JSON.stringify(decision)),{ifNoneMatch:true});}catch(e){recordWrite={ok:false,status:e.message};}
+  try{recordWrite=await store.put('audit/deletions/decisions/'+runId+'.json',Buffer.from(JSON.stringify(decision)),{ifNoneMatch:true});}catch(e){recordWrite={ok:false,status:safeError(e)};}
   summary.deletion={allowed:del.allowed,blockers,due:plan.due.length,deleted:log.filter(x=>x.status==='deleted').length,
     errors:log.filter(x=>x.status==='error'||x.status==='refused').length,record_written:Boolean(recordWrite&&recordWrite.ok),
     intent_written:del.intent_written,result_written:del.result_written,alarm:del.alarm,unresolved_intents:journal.unresolved.length-reconciled,reconciled};
@@ -247,7 +248,7 @@ if(require.main===module)(async()=>{
   const {StoreAnchor}=require('./anchor.cjs');
   const {keyIdOf}=require('./crypto.cjs');
   const {loadScope}=require('./backup-role.cjs');
-  const env=process.env,need=k=>{if(!env[k])throw Error('eksik ortam değişkeni: '+k);return env[k];};
+  const env=process.env,need=k=>{if(!env[k])throw ownError('eksik ortam değişkeni: '+k,'nakgo_cli');return env[k];};
   const config=loadConfig();
   const s3=(p)=>new S3Store({endpoint:need(p+'_ENDPOINT'),bucket:need(p+'_BUCKET'),accessKeyId:need(p+'_ACCESS_KEY_ID'),secretAccessKey:need(p+'_SECRET_ACCESS_KEY')});
   const k1pem=need('NAKGO_K1_PRIVATE_KEY');
@@ -267,4 +268,4 @@ if(require.main===module)(async()=>{
   console.log(text);
   if(env.GITHUB_STEP_SUMMARY)fs.appendFileSync(env.GITHUB_STEP_SUMMARY,'```json\n'+text+'\n```\n');
   process.exitCode=summary.exit;
-})().catch(e=>{console.error('yedek çalışması durdu: '+e.message);process.exitCode=1;});
+})().catch(e=>{const v=process.env;console.error('yedek çalışması durdu: '+safeError(e,{host:v.NAKGO_DB_HOST,user:v.NAKGO_DB_USER,password:v.NAKGO_DB_PASSWORD,sslrootcert:v.NAKGO_DB_ROOT_CERT_FILE}));process.exitCode=1;});

@@ -24,6 +24,7 @@ const SF=require('./safe-fs.cjs');
 const ABORT=require('./abort.cjs');
 const RMS=require('./reference-measure.cjs');
 const SJ=require('./strict-json.cjs');
+const {safeError,redactConn,envConn,ownError}=require('./safe-error.cjs');
 
 const CONFIG_FILE=path.join(__dirname,'../../ops/backup/config.json');
 const REQUIRED_RECIPIENTS=2;// A ve B (key-ceremony.md)
@@ -66,13 +67,13 @@ async function preflight({conn,approval,allowLocal=false,Client=require('pg').Cl
   const rules=validateConn(conn,{allowLocal});
   if(rules.length)return no('bağlantı kuralları: '+rules.join('; '));
   let cfg;
-  try{cfg=clientConfig(conn);}catch(e){return no('bağlantı kuralları: '+e.message);}
+  try{cfg=clientConfig(conn);}catch(e){return no('bağlantı kuralları: '+safeError(e,conn));}
   let c;
-  try{c=newClient(Client,cfg);}catch(e){return no('bağlantı kuralları: '+e.message);}
+  try{c=newClient(Client,cfg);}catch(e){return no('bağlantı kuralları: '+safeError(e,conn));}
   c.on('error',()=>{});
   try{
     await c.connect();
-    try{await enforceReadOnly(c);}catch(e){return no('salt okunurluk: '+e.message);}
+    try{await enforceReadOnly(c);}catch(e){return no('salt okunurluk: '+safeError(e,conn));}
     const r=(await c.query(`select to_regprocedure('private.nakgo_backup_guard_counts()') is not null b7,current_setting('server_version_num')::int/10000 major,
       current_setting('default_transaction_read_only') ro`)).rows[0];
     if(r.ro!=='on')return no('oturum salt okunur açılmadı');
@@ -80,7 +81,7 @@ async function preflight({conn,approval,allowLocal=false,Client=require('pg').Cl
     if(kind==='k6b'&&!r.b7)return no('yedek rolünün fonksiyonları veritabanında yok: K6b yerine bootstrap yolu kullanılır');
     for(const t of ['pg_dump','pg_restore']){const m=await toolMajor(t,process.env.NAKGO_PG_BIN);if(!m||m<r.major)return no(`${t} sürümü sunucudan (${r.major}) eski`);}
     return {status:'ok',reason:kind+' ön koşulları'};
-  }catch(e){return no('bağlantı: '+e.message.replace(/postgres(ql)?:\/\/\S+/g,'<bağlantı>'));}
+  }catch(e){return no('bağlantı: '+safeError(e,conn));}
   finally{await c.end().catch(()=>{});}
 }
 
@@ -106,10 +107,12 @@ function runCompletionOf(r){
   return {ok:!failed.length,failed};
 }
 
-/** Terminal teşhisi: başarısız aşamaların HAM nedeni (operatör ekranı). Hiçbir dosyaya yazılmaz. */
-function terminalLines(r){
+/** Terminal teşhisi: başarısız aşamaların nedeni (operatör ekranı). Hiçbir dosyaya yazılmaz. Veri teşhisi korunur; bağlantı
+ * bilgisi (ortamdaki sunucu adı, kullanıcı, parola, kök sertifika yolu; IP, bağlantı dizesi) çıkarılır: ekran çıktısı
+ * paylaşılabilir. */
+function terminalLines(r,conn=envConn()){
   const out=[];
-  for(const [k,v] of Object.entries((r&&r.stages)||{}))if(v&&v.status==='failed')out.push(`aşama ${k} başarısız (${v.code||'?'}): ${String(v.reason||'').slice(0,4000)}`);
+  for(const [k,v] of Object.entries((r&&r.stages)||{}))if(v&&v.status==='failed')out.push(redactConn(`aşama ${k} başarısız (${v.code||'?'}): ${String(v.reason||'').slice(0,4000)}`,conn));
   return out;
 }
 
@@ -209,7 +212,7 @@ async function finalizeManual({outDir,responseDir,responseName='response.json',c
   let bytes;
   try{bytes=SF.readFileSafe(responseDir,responseName,{maxBytes:MF.LIMITS.response});}catch(e){return {phase:'finalize',completed:false,code:e.code||'response_read',reason:'yanıt okunamadı'};}
   try{const r=await MF.finalize({store,config,responseBytes:bytes});return {phase:'finalize',...r};}
-  catch(e){return {phase:'finalize',completed:false,code:e.code||'error',reason:e.message};}
+  catch(e){return {phase:'finalize',completed:false,code:e.code||'error',reason:safeError(e)};}
 }
 
 /** Çıkış kodları: run → 2 imza bekliyor, 1 başarısız; finalize → 0 tamamlandı, 1 reddedildi. */
@@ -223,12 +226,12 @@ module.exports={runBootstrap,runManual,finalizeManual,preflight,loadBackupConfig
   installSignalHandlers:ABORT.installSignalHandlers,exitCodeOf,runCompletionOf,contractStatusOf,terminalLines};
 
 async function cli(kind,argv,{preflightHookFor=null}={}){
-  if(process.env.CI||process.env.GITHUB_ACTIONS)throw Error(kind+' CI\'da çalışmaz: elle, onaylı makinede');
+  if(process.env.CI||process.env.GITHUB_ACTIONS)throw ownError(kind+' CI\'da çalışmaz: elle, onaylı makinede','nakgo_cli');
   ABORT.installSignalHandlers();
   const cmd=argv[0];const args=argv.slice(1);
-  if(args.includes('--sign-key'))throw Error('özel anahtar bu makinede kullanılmaz: imza yalnız çevrim dışı (offline-sign)');
+  if(args.includes('--sign-key'))throw ownError('özel anahtar bu makinede kullanılmaz: imza yalnız çevrim dışı (offline-sign)','nakgo_cli');
   const arg=k=>{const i=args.indexOf(k);return i>=0?args[i+1]:undefined;};
-  const need=k=>{const v=arg(k);if(!v)throw Error('eksik: '+k);return v;};
+  const need=k=>{const v=arg(k);if(!v)throw ownError('eksik: '+k,'nakgo_cli');return v;};
   let r;
   if(cmd==='run'){
     const e=process.env;
@@ -248,10 +251,10 @@ async function cli(kind,argv,{preflightHookFor=null}={}){
     const resp=need('--response');
     r=await finalizeManual({outDir:need('--out'),responseDir:path.dirname(path.resolve(resp)),responseName:path.basename(resp),config:loadBackupConfig()});
     console.log(JSON.stringify({phase:'finalize',completed:r.completed===true,code:r.code||null,manifest:r.manifest_key||null,record:r.record_key||null,request_binding:r.request_binding||null},null,1));
-    if(!r.completed)console.error('finalize reddedildi ('+r.code+'): '+r.reason);
-  }else throw Error('kullanım: '+kind+' run|finalize …');
+    if(!r.completed)console.error(redactConn('finalize reddedildi ('+r.code+'): '+r.reason,envConn()));
+  }else throw ownError('kullanım: '+kind+' run|finalize …','nakgo_cli');
   process.exitCode=exitCodeOf(r);
 }
 
-if(require.main===module)cli('bootstrap',process.argv.slice(2)).catch(e=>{console.error('bootstrap durdu: '+e.message);process.exitCode=1;});
+if(require.main===module)cli('bootstrap',process.argv.slice(2)).catch(e=>{console.error('bootstrap durdu: '+safeError(e,envConn()));process.exitCode=1;});
 module.exports.cli=cli;
