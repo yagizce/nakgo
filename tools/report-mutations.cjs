@@ -4,11 +4,13 @@
 'use strict';
 const fs=require('node:fs');
 const {spawnSync}=require('node:child_process');
-const F='supabase/migrations/20261118100000_listing_reports.sql',C='src/js/cloud.js',A='src/js/features/account.js',D='src/js/screens/details.js',T='tools/location-catalog.cjs';
+const F='supabase/migrations/20261118100000_listing_reports.sql',B='supabase/migrations/20261126000000_listing_owner_blocks.sql',C='src/js/cloud.js',A='src/js/features/account.js',D='src/js/screens/details.js',T='tools/location-catalog.cjs';
 const DB=['--test','--test-timeout=120000','tests/db/reports.test.cjs',...(process.env.NAKGO_POSTGREST_BIN?['tests/db/reports-http.test.cjs']:[])];
 const M=[
   [F," if l.owner_id=p_actor then raise exception 'Own listing' using errcode='42501'; end if;\n",""],
   [F," or not exists(select 1 from private.api_visible_listings v where v.id=l.id) then"," then"],
+  // 20261126 şikâyet görünürlük denetimini api_public_listings ile yeniden yazar; denetimin o yeni hâli de davranışla yakalanmalı.
+  [B,"'not exists(select 1 from private.api_public_listings v where v.id=l.id) then'),","' then'),"],
   [F,"if not found or l.redacted_at is not null or ","if not found or "],
   [F," perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text,7301));\n",""],
   [F," if found then return jsonb_build_object('report',private.report_json(r),'created',false); end if;\n",""],
