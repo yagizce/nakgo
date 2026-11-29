@@ -222,7 +222,7 @@ Sonra: kısa kod kâğıda; istek, ölçüm ve paket USB ile imza makinesine →
    zaman) ise 4. adımdaki prova başarılı olmadan Production'a migration uygulanmaz.
 4. **Kurtarma provası** (çevrim dışı makinede, kişisel veri içerir): `dr-fetch.cjs --dir <klasör> --manifest manual/manifests/… --require-request`
    → `age -d` → `migration-rehearsal.cjs --bundle … --report … --pg-install …` ([migration-rehearsal.md](migration-rehearsal.md)).
-5. Ancak prova başarılıysa, ayrı onayla bekleyen 19 migration Production'a uygulanır. Ardından `nakgo_backup` rolü
+5. Ancak prova başarılıysa, ayrı onayla bekleyen 20 migration Production'a uygulanır. Ardından `nakgo_backup` rolü
    kurulur ve B7'nin normal yoluna geçilir ([../b7b-acceptance.md](../b7b-acceptance.md)).
 
 ## Kapsam envanteri
