@@ -68,3 +68,75 @@ referansını içerebilir (ör. `db.<proje-ref>.supabase.co`). G19 raporu PR #16
 
 **Bağımlılık.** Değişen dosyalar araç paketi özetinin (`toolset-hash.cjs`) içindedir; özet değişir. Anahtar töreninin
 özeti birleşmiş koddan alınmalıdır.
+
+## B-2026-11-29-2 – Bootstrap okuma rolünün yazma yan yolları ve oluşturma denetimleri
+
+| Alan | Bilgi |
+|---|---|
+| Kayıt | 29.11.2026; `nakgo_bootstrap_reader` tasarımının son incelemesi, yerel PostgreSQL 17 testleri ve Production'da salt okunur katalog sorguları |
+| Önem | Orta. Rolün parolası sızarsa geçerli; kullanıcı verisi değiştirilemez, yalnız aşağıdaki yollar açıktır. |
+| Durum | **Açık.** Rol Production'da oluşturulmadı. Aşağıdaki kararlar rol oluşturmadan (ilk yedek aşaması) önce verilmelidir. |
+| Yer | `ops/backup/bootstrap-role.sql`, `ops/backup/bootstrap-role-drop.sql`, `docs/backup/runbooks/bootstrap-first-backup.md` |
+
+**Neden.** `pg_read_all_data` bütün şemalarda USAGE verir; `BYPASSRLS` RLS'i atlar. Rol `default_transaction_read_only`
+ayarını kendi oturumunda kapatabilir; bu ayar güvenlik sınırı değildir. Asıl sınır rolün yazma yetkisinin olmamasıdır;
+bu yüzden PUBLIC'e açık yazma yetkileri ve çağrılabilen SECURITY DEFINER fonksiyonları bu role de geçer.
+
+**Bulgular (yerel PostgreSQL 17'de, Supabase'deki `postgres` rolünü taklit eden süper kullanıcı olmayan rolle, gerçek
+betiklerle ölçüldü).**
+1. **SECURITY DEFINER yolu:** PUBLIC'e ya da `pg_read_all_data`'ya EXECUTE verilmiş her SECURITY DEFINER fonksiyon ve
+   prosedür, rol salt okunur ayarı kapatınca sahibinin yetkisiyle yazabilir. PUBLIC'in USAGE yetkisi olmayan şemadaki
+   fonksiyon da çağrılabilir (USAGE `pg_read_all_data`'dan gelir). Tetikleyici ve olay tetikleyicisi fonksiyonları
+   doğrudan çağrılamaz.
+   - **Production (29.11.2026):** PUBLIC'e ya da `pg_read_all_data`'ya açık tek SECURITY DEFINER fonksiyon
+     `public.rls_auto_enable` (olay tetikleyicisi; çağrılamaz). Bu yol bugün kapalı.
+   - Yalnız PUBLIC'e bakan ve `pg_catalog`'u dışarıda bırakan denetim eksiktir; doğru sorgu aşağıda.
+2. **`cron.job_run_details` silme yolu:** pg_cron bu tabloya PUBLIC DELETE verir ve kendi satırınla sınırlayan bir RLS
+   politikası kullanır. API rollerinin (`anon`, `authenticated`, `service_role`) `cron` şemasında USAGE yetkisi yoktur;
+   onlar için yol kapalıdır. Bootstrap rolü ise USAGE'ı `pg_read_all_data`'dan, RLS'i atlamayı BYPASSRLS'ten aldığı
+   için, salt okunur ayarı kapatınca **bütün zamanlanmış iş geçmişini silebilir** (yerelde ölçüldü: `DELETE 2`).
+   - **Production (29.11.2026):** PUBLIC'e açık tek yazma yetkisi budur (`cron.job_run_details` DELETE, RLS açık).
+   - Etki: yalnız pg_cron çalışma geçmişi; kullanıcı verisi değil. Yedek kapsamı `cron.job`'u okur, bu tabloyu değil.
+   - Seçenekler (sahibin kararı): (a) kabul; (b) rol oluşturmadan önce ayrı onayla Production'da
+     `revoke delete on cron.job_run_details from public` (pg_cron'un kullanıcıların kendi geçmişini silmesine izin veren
+     varsayılanı kalkar; uygulamanın kendi kodu bu yetkiyi kullanmıyor).
+   - Parola vermeden önceki yan yol denetimindeki "yazılabilir tablo" sorgusu bu satırı gösterir; karar verilmeden
+     parola verilmez.
+3. **Kapatılamayan PUBLIC yollar (gerçek, ölçüldü):** `lo_create`/`lo_from_bytea`/`lowrite` (rolün sahibi olduğu kalıcı
+   büyük nesne), `pg_logical_emit_message` (salt okunur işlemde de çalışır), geçici tablo ve `pg_temp` fonksiyonu,
+   oturum düzeyi danışma kilidi (uygulamanın kilit anahtarını tutarak ilgili işlemleri "lock timeout"a düşürebilir),
+   kendi rol ayarını (`ALTER ROLE … SET`) ve kendi parolasını değiştirme. Kapalı olduğu ölçülenler: başkasının büyük
+   nesnesini okuma/yazma/silme, `ALTER ROLE` ile süre ya da bağlantı sınırı, `SET ROLE`, şemada/veritabanında CREATE,
+   replikasyon yuvası, başka oturumu sonlandırma, `COPY` ile dosyaya yazma.
+4. **Oluşturma betiği tek işlemi kendisi denetlemiyor:** `--single-transaction` olmadan çalıştırılınca ve son denetim
+   düşünce rol yarım kalır (yerelde ölçüldü: LOGIN açık, 30 günlük süre, üyelik verilmiş). Kaldırma betiği bunu
+   temizler. Oluşturma komutunda bayrak zorunludur; betiğe kaldırma betiğindeki gibi bir işlem denetimi eklenmesi
+   önerilir (araç paketi özetini etkilemez; `ops/backup/*.sql` özette değildir).
+5. **Kaldırma betiği büyük nesnede durur ama temizlik yolu belgede yok:** Rol büyük nesne oluşturduysa kaldırma
+   betiği sahiplik bağını görüp güvenle durur (rol NOLOGIN kalır). `postgres` süper kullanıcı olmadığı için
+   `lo_unlink`, `REASSIGN OWNED` ve `DROP OWNED` reddedilir. Yerelde çalışan yol:
+   `grant nakgo_bootstrap_reader to postgres with set true, inherit false` → `set role nakgo_bootstrap_reader` →
+   `select lo_unlink(<oid>)` → `reset role` → `revoke nakgo_bootstrap_reader from postgres` → kaldırma betiği.
+
+**Rol oluşturmadan önce Production'da salt okunur çalıştırılacak sorgu** (bütün şemalar; PUBLIC, `pg_read_all_data` ve
+onun üye olduğu roller; fonksiyon ve prosedürler; `'public'` küçük harfle):
+
+```sql
+select n.nspname as sema, p.proname as ad, p.prokind as tur, p.prorettype::regtype as donus,
+       pg_get_userbyid(p.proowner) as sahip,
+       string_agg(distinct case when a.grantee=0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end, ',') as kime,
+       p.prorettype not in ('trigger'::regtype,'event_trigger'::regtype) as dogrudan_cagrilabilir
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+where p.prosecdef and a.privilege_type = 'EXECUTE'
+  and (a.grantee = 0 or pg_has_role('pg_read_all_data', a.grantee, 'USAGE'))
+group by 1,2,3,4,5,7 order by 1,2;
+```
+
+Beklenen: yalnız `public.rls_auto_enable` (`dogrudan_cagrilabilir = false`). `true` olan her satır bir yazma yoludur.
+
+**Rol oluşturulduktan sonra, parola vermeden önce** aynı denetim rolün kendisiyle yapılır: `has_function_privilege` ve
+`has_schema_privilege` ile `nakgo_bootstrap_reader` için çağrılabilir SECURITY DEFINER fonksiyonları ve bütün
+şemalarda `has_table_privilege(…,'INSERT,UPDATE,DELETE,TRUNCATE')` ile yazılabilir tablolar listelenir. Rol yokken bu
+sorgular "role does not exist" hatasıyla durur.
