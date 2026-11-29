@@ -31,6 +31,13 @@ const {verifyManifest}=require('../../tools/backup/manifest.cjs');
 
 const root=path.resolve(__dirname,'../..');
 const PROD_APPLIED='20261115184145';
+/** Production'da bekleyen migration'lar (PROD_APPLIED'dan sonra, dosya sırasıyla). Yeni migration eklenince bu liste güncellenir. */
+const PENDING_MIGRATIONS=['20261117000000_legal_archive.sql','20261118000000_backup_export.sql','20261118010000_b2_listing_index_rls_auto_enable.sql',
+  '20261118020000_b2_contact_limit.sql','20261118030000_b2_retention_batches.sql','20261118040000_b3a_api_framework.sql','20261118050000_b3b1_api_listings.sql',
+  '20261118060000_b3b2_api_account.sql','20261118070000_b3c_api_write.sql','20261118080000_b3c2_listing_revision.sql','20261118090000_b10_vehicle_data.sql',
+  '20261118100000_listing_reports.sql','20261118110000_admin_panel_health.sql','20261118120000_admin_moderate_conflict.sql',
+  '20261119000000_legal_hold_delete_guard.sql','20261119010000_retention_user_hold.sql','20261119030000_retention_reporting.sql',
+  '20261119040000_legal_hold_flag_sync.sql','20261119050000_suspended_owner_flag.sql','20261126000000_listing_owner_blocks.sql'];
 const hasBin=b=>{try{execFileSync('which',[b],{stdio:'ignore'});return true;}catch{return false;}};
 const ageMissing=()=>{if(hasBin('age')&&hasBin('age-keygen'))return null;if(process.env.NAKGO_REQUIRE_AGE==='1')throw Error('age gerekli ama yok');return 'age kurulu değil';};
 /** Testin kendi benzersiz geçici klasörü. Kayıt altında tutulur: süreç beklenmedik biçimde biterse (yakalanmamış hata,
@@ -1002,8 +1009,12 @@ test('bootstrap ve kurtarma (gerçek PostgreSQL, Production biçiminde kaynak)',
         rehearsal:rehearsalHook({expectedTriggers:REF.triggers,beforeFixtures:dataChecks,onReport:r=>{report=r;}})}});
       if(process.env.NAKGO_REHEARSAL_REPORT)fs.writeFileSync(process.env.NAKGO_REHEARSAL_REPORT,JSON.stringify({checks:v.checks,notes:v.notes,rehearsal:report},null,1));
       assert.equal(v.status,'ok',JSON.stringify(v.checks.filter(c=>!c.ok),null,1).slice(0,4000));
-      const pending=RM.repoMigrations().slice(32).map(m=>m.file);
-      assert.equal(pending.length,19,'Production\'da bekleyen 19 migration');
+      // Sayı değil kimlik ve sıra: Production'ın son uygulanan migration'ı 32. sırada; bekleyenler bu listeyle birebir.
+      const repo=RM.repoMigrations();
+      assert.equal(repo[31].version,PROD_APPLIED,'Production\'ın son migration\'ı 32. sırada');
+      const pending=repo.slice(32).map(m=>m.file);
+      assert.deepEqual(pending,PENDING_MIGRATIONS,'Production\'da bekleyen migration\'lar (kimlik ve sıra)');
+      assert.deepEqual(pending.map(f=>f.slice(0,14)),pending.map(f=>f.slice(0,14)).slice().sort(),'zaman damgası sırası');
       assert.deepEqual(report.migrations.map(m=>m.file),pending,'dosya sırasıyla, hepsi');
       assert.ok(report.migrations.every(m=>m.ok&&m.ms>=0));
       assert.deepEqual(report.schema.missing,[]);assert.deepEqual(report.schema.extra,[]);

@@ -1,5 +1,6 @@
 # Migration'lardan kurulan şemanın özeti. tools/schema-check.cjs --update ile üretilir; elle düzenlenmez.
-apiview private.api_visible_listings body=563f06dc2559048000cb2639e679c447
+apiview private.api_public_listings body=37baf20fae2e33fbe8b1f3b573b645c1
+apiview private.api_visible_listings body=1d0a6f327733cbc169fb7dbe63e64798
 colgrant public.listings.amount authenticated INSERT
 colgrant public.listings.amount authenticated SELECT
 colgrant public.listings.amount authenticated UPDATE
@@ -102,6 +103,9 @@ column private.admin_members.user_id uuid not null
 column private.api_errors.detail text not null
 column private.api_errors.key text not null
 column private.api_errors.sqlstate text not null
+column private.api_public_listings.id bigint
+column private.api_public_listings.kind text
+column private.api_public_listings.owner_id uuid
 column private.api_requests.body_md5 text not null
 column private.api_requests.created_at timestamp with time zone not null default now()
 column private.api_requests.fn text not null
@@ -629,7 +633,7 @@ function private.auth_lock(p_user uuid, p_lock boolean) returns void definer vol
 function private.contact_retention() returns jsonb definer vol=v cfg=search_path="" body=b5811ab6b9fdcca46710b4ac37971fd3
 function private.document_account_verified() returns boolean definer vol=s cfg=search_path="" body=ddac92d92e14a35c8050a0531361d37d
 function private.document_object_access(p_path text, p_action text) returns boolean definer vol=v cfg=search_path="" body=3605adecbfeecee2758f1eba869326c1
-function private.erase_account(p_user uuid) returns void definer vol=v cfg=search_path="" body=d496938502c3284160cf48f4df1609fb
+function private.erase_account(p_user uuid) returns void definer vol=v cfg=search_path="" body=172100ae116d3cbadc7356dd9a03589b
 function private.is_document_reviewer() returns boolean definer vol=s cfg=search_path="" body=e9554843a57c57274d77f3bcfbfc72eb
 function private.is_legal_admin() returns boolean definer vol=s cfg=search_path="" body=c05f783123513395a3d02ec661ae7fca
 function private.is_legal_owner() returns boolean definer vol=s cfg=search_path="" body=5d52e9007c2463d7ae7562d88ce8cdfc
@@ -670,7 +674,7 @@ function private.nakgo_backup_storage_buckets() returns SETOF jsonb definer vol=
 function private.nakgo_backup_storage_objects() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=530e2c9e36b6c7a3c4740007094a53c1
 function private.queue_document_cleanup() returns trigger definer vol=v cfg=search_path="" body=6f37cf1717b4d03a40a20643ebc74051
 function private.record_daily_stats(p_day date) returns void definer vol=v cfg=search_path="" body=99870024791054f1392497f216da1865
-function private.report_create(p_actor uuid, p_listing_id bigint, p_subject text, p_reason text, p_note text) returns jsonb definer vol=v cfg=search_path="" body=b4f4f79a1a639b68c735b9d3aa642a4d
+function private.report_create(p_actor uuid, p_listing_id bigint, p_subject text, p_reason text, p_note text) returns jsonb definer vol=v cfg=search_path="" body=91ce31a10eb7751cbf5254c80b99daaf
 function private.report_json(r private.listing_reports) returns jsonb invoker vol=s cfg=search_path="" body=e52d1c18cf73dfed75a0d799fa77c25c
 function private.request_ip() returns inet invoker vol=s cfg=search_path="" body=c62e37d479aa5be286b5043923e19ecf
 function private.require_activity(p_user uuid) returns void definer vol=v cfg=search_path="" body=17f1187e5fadf401964fce8083eb4c17
@@ -688,11 +692,11 @@ function public.nakgo_admin_page(p_section text, p_offset integer, p_search text
 function public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="" body=e327af8b349aeaba0731b50d1f631047
 function public.nakgo_admin_reports(p_status text, p_offset integer) returns jsonb definer vol=s cfg=search_path="" body=f6c74b6d0b781f592fac02b71c8adb39
 function public.nakgo_admin_role() returns boolean definer vol=s cfg=search_path="" body=3484c96cb778dbff7bb4b0b2710f574e
-function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=bf1fb29e01b81cb4a95c9074e759caf6
+function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=53dc2e5ff8db4cc65f1dfa4c66dc6a00
 function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search_path="" body=fc782511c235263fe82efc297e67effa
 function public.nakgo_legal_action(p_action text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=ca6ad5bf6824288dd3026f0e3ae493e2
 function public.nakgo_legal_page(p_section text, p_offset integer, p_query jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=8582df42730fbdf256c54da0c9b2a9d2
-function public.nakgo_list_listing_owner_blocks() returns TABLE(id uuid, owner_label text) definer vol=v cfg=search_path="" body=8befb2aa0d7bbeb9ae593371142d0127
+function public.nakgo_list_listing_owner_blocks() returns TABLE(id uuid, owner_label text) definer vol=v cfg=search_path="" body=0f0d8cd991f2e9181da148d099cebfb8
 function public.nakgo_listing_contact(p_id bigint, p_channel text) returns text definer vol=v cfg=search_path="" body=6a3a8d71e76f4ef8ab79be73cbcd5d88
 function public.nakgo_listing_items_valid(items jsonb) returns boolean invoker vol=i cfg=search_path="" body=7e921d4beda13a6780a0f057f3a61e2d
 function public.nakgo_listing_write_guard() returns trigger invoker vol=v cfg=search_path="" body=830e1160dbfa7adf2720b01c9d59ba49
@@ -705,7 +709,7 @@ function public.nakgo_set_favorite(p_listing_id bigint, p_saved boolean) returns
 function public.nakgo_set_route_alert(p_id bigint, p_active boolean) returns route_alerts definer vol=v cfg=search_path="" body=ca855cb13499823ebf7f57b40bc7b85f
 function public.nakgo_storage_cleanup_pending(p_limit integer) returns TABLE(bucket_id text, object_path text) definer vol=s cfg=search_path="" body=82b9a5c6017bea0be8cb732bc99177f3
 function public.nakgo_storage_cleanup_result(p_bucket text, p_path text, p_ok boolean, p_error text) returns void definer vol=v cfg=search_path="" body=c46750b96d95c66a198d5f15d0a373a6
-function public.nakgo_unblock_listing_owner(p_block_id uuid) returns void definer vol=v cfg=search_path="" body=ea5a5d0574ccba50e75f6d036b7bae84
+function public.nakgo_unblock_listing_owner(p_block_id uuid) returns void definer vol=v cfg=search_path="" body=dd4fc627a197c89c4667e9df86f454e6
 grant public.listing_favorites authenticated SELECT
 grant public.profiles authenticated SELECT
 grant public.route_alerts authenticated SELECT
@@ -876,4 +880,5 @@ trigger CREATE TRIGGER moderation_storage BEFORE INSERT OR DELETE OR UPDATE ON s
 trigger CREATE TRIGGER nakgo_access_log AFTER INSERT ON auth.sessions FOR EACH ROW EXECUTE FUNCTION private.log_login()
 trigger CREATE TRIGGER security_events_immutable BEFORE DELETE OR UPDATE ON private.security_events FOR EACH ROW EXECUTE FUNCTION private.security_events_immutable()
 trigger CREATE TRIGGER security_events_no_truncate BEFORE TRUNCATE ON private.security_events FOR EACH STATEMENT EXECUTE FUNCTION private.security_events_immutable()
+view private.api_public_listings
 view private.api_visible_listings

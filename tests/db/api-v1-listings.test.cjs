@@ -114,6 +114,76 @@ test('Hesap engeli v0 ve v1 ilan erişiminde yalnız engelleyen üyeye uygulanı
   }catch(e){primary=e;throw e;}finally{await finish(db,primary);}
 });
 
+test('Hesap engeli: görünürlük her çağrıda denetlenir; tekrar çağrı, süresi dolan ve yeniden yayınlanan ilan, şikâyet',async()=>{
+  const db=await migratedDb();let primary=null;
+  try{
+    const {A,B}=await seed(db);
+    // Aynı sahibin herkese görünen iki ilanı (sahip A ya da B değil).
+    const owner=(await db.query(`select l.owner_id from private.api_visible_listings v join public.listings l using(id)
+      where l.owner_id<>$1 and l.owner_id<>$2 group by l.owner_id having count(*)>=2 order by l.owner_id limit 1`,[A,B])).rows[0].owner_id;
+    const [id,id2]=(await db.query(`select v.id from private.api_visible_listings v join public.listings l using(id) where l.owner_id=$1 order by v.id desc limit 2`,[owner])).rows.map(r=>Number(r.id));
+    const actor={user:A},other={user:B};
+    const q=(who,sql,args)=>as(db,who,sql,args);
+    const add=(who,x)=>q(who,'select public.nakgo_block_listing_owner($1) id',[x]);
+    const detail=(who,x)=>q(who,'select api.listing_v1($1) r',[x]);
+    const expire=x=>replica(db,()=>db.query(`update public.listings set expires_at=now()-interval '1 minute' where id=$1`,[x]));
+    const republish=x=>replica(db,()=>db.query(`update public.listings set expires_at=now()+interval '2 hours' where id=$1`,[x]));
+    // Kendi ilanı ve geçersiz girdi.
+    const own=Number((await db.query(`select v.id from private.api_visible_listings v join public.listings l using(id) where l.owner_id=$1 limit 1`,[A])).rows[0].id);
+    assert.equal((await add(actor,own)).error.code,'42501','kendi ilanı engellenemez');
+    assert.equal((await add(actor,null)).error.code,'22023');
+    assert.equal((await add(actor,987654321)).error.code,'42501','olmayan ilan');
+    // Süresi dolmuş ilan engellenemez (görünür değil); yeniden yayınlanınca engellenir.
+    await expire(id);
+    assert.equal((await add(actor,id)).error.code,'42501','süresi dolmuş ilan');
+    assert.deepEqual((await q(actor,'select * from public.nakgo_list_listing_owner_blocks()',[])).rows,[]);
+    await republish(id);
+    const block=(await add(actor,id)).rows[0].id;
+    // Tekrar çağrı aynı kimliği döner; aynı sahibin başka görünen ilanı da aynı engeli döner.
+    assert.equal((await add(actor,id)).rows[0].id,block);
+    assert.equal((await add(actor,id2)).rows[0].id,block);
+    assert.equal((await q(actor,'select count(*)::int n from public.nakgo_list_listing_owner_blocks()',[])).rows[0].n,1);
+    // Engel sahibe uygulanır: iki ilan da gizli.
+    for(const x of [id,id2])assert.equal((await detail(actor,x)).error.key,'not_found');
+    // Süresi dolunca tekrar çağrı da reddedilir: görünmeyen ilan ile engellenmiş sahip arasındaki bağ açığa çıkmaz.
+    await expire(id);
+    const again=await add(actor,id),fresh=await add(other,id);
+    assert.equal(again.error.code,'42501');assert.deepEqual(again.error,fresh.error,'engelli ve engelsiz üye aynı yanıtı alır');
+    // Yeniden yayınlanan ilan engelli üyeye yine gizli; engel aynı kimlikle döner.
+    await republish(id);
+    assert.equal((await detail(actor,id)).error.key,'not_found');
+    assert.equal((await add(actor,id)).rows[0].id,block);
+    assert.equal((await detail(other,id)).rows[0].r.data.id,id,'başka üye görür');
+    // Şikâyet engelden bağımsız.
+    const rep=await q(actor,`select public.nakgo_report_listing($1,'listing','fraud','') r`,[id]);
+    assert.equal(rep.rows[0].r.created,true,JSON.stringify(rep));
+    // Favori: engelden önce eklenen favori listede "uygun değil" görünür, ilan içeriği verilmez; yeni favori reddedilir.
+    await q(actor,'select public.nakgo_unblock_listing_owner($1)',[block]);
+    assert.equal((await q(actor,'select public.nakgo_set_favorite($1,true) r',[id])).rows[0].r.saved,true);
+    await add(actor,id);
+    const fav=(await q(actor,'select api.favorites_v1() r',[])).rows[0].r.data.find(x=>x.listing_id===id);
+    assert.deepEqual([fav.available,fav.listing],[false,null]);
+    assert.equal((await q(actor,'select public.nakgo_set_favorite($1,true)',[id2])).error.code,'42501');
+    // Başka üyenin favorisi ve engel listesi etkilenmez; başka üye engeli kaldıramaz.
+    assert.deepEqual((await q(other,'select * from public.nakgo_list_listing_owner_blocks()',[])).rows,[]);
+    const mine=(await q(actor,'select id from public.nakgo_list_listing_owner_blocks()',[])).rows[0].id;
+    await q(other,'select public.nakgo_unblock_listing_owner($1)',[mine]);
+    assert.equal((await q(actor,'select count(*)::int n from public.nakgo_list_listing_owner_blocks()',[])).rows[0].n,1);
+    // Engel durumu yalnız sorgulayanın kendi engelini söyler.
+    assert.equal((await q(other,'select private.viewer_blocks_listing_owner($1) b',[owner])).rows[0].b,false);
+    assert.equal((await q({role:'anon'},'select private.viewer_blocks_listing_owner($1) b',[owner])).error.code,'42501');
+    // Engel listesi kimliği tablo boşken de denetler.
+    const U='00000000-0000-4000-8000-000000000104';
+    assert.ok((await q({user:U},'select * from public.nakgo_list_listing_owner_blocks()',[])).error,'doğrulanmamış hesap liste alamaz');
+    // Hesap silme: silinen üyenin engelleri kalmaz; silinen sahibin adı başkalarının listesinde genelleştirilir.
+    await republish(id);assert.ok((await add(other,id)).rows[0].id);
+    await db.query('select private.erase_account($1)',[A]);
+    assert.equal((await db.query('select count(*)::int n from private.listing_owner_blocks where viewer_id=$1',[A])).rows[0].n,0);
+    await db.query('select private.erase_account($1)',[owner]);
+    assert.deepEqual((await q(other,'select owner_label from public.nakgo_list_listing_owner_blocks()',[])).rows,[{owner_label:'NakGo kullanıcısı'}]);
+  }catch(e){primary=e;throw e;}finally{await finish(db,primary);}
+});
+
 test('API v1 ilan okuma uçları',async t=>{
   const db=await migratedDb();let primary=null;
   try{
