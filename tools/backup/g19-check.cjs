@@ -34,12 +34,37 @@ const WRONG_CA=path.join(__dirname,'../../ops/backup/g19-wrong-ca.pem');
 const tlsCode=/^(ERR_TLS|UNABLE_TO|SELF_SIGNED|DEPTH_ZERO|CERT_|ERR_SSL)/;
 const tlsMessage=/certificate|self[- ]signed|altnames|Hostname\/IP/i;
 
+/* Hata ayrıntısı: ham mesaj (sunucu adı, kullanıcı, bağlantı dizesi taşıyabilir) ASLA rapora yazılmaz. Yalnız bilinen
+ * hata türleri sabit metinle ve kodlarıyla adlandırılır; mesaj yalnız sınıflandırmak için okunur. pg_dump/pg_restore
+ * stderr metni de aynı yoldan geçer. */
+const SQLSTATE={
+  '28P01':'Parola doğrulaması başarısız (28P01)',
+  '3D000':'Veritabanı bulunamadı (3D000): PGDATABASE postgres olmalı',
+  '53300':'Bağlantı sınırı aşıldı (53300): rolün en fazla 3 bağlantısı var; açık oturumları kapatın',
+  '42501':'Yetki reddi (42501): rol yetkileri betikle oluşturulandan farklı',
+  '25006':'Salt okunur işlemde yazma denendi (25006)',
+  '57014':'Sorgu zaman aşımı (57014)',
+  '55P03':'Kilit zaman aşımı (55P03)',
+  '08P01':'Protokol hatası (08P01): havuzlayıcı ya da port yanlış olabilir',
+};
+const NET=new Set(['ECONNREFUSED','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','ECONNRESET','EHOSTUNREACH','ENETUNREACH']);
 function errorDetail(error){
-  const code=error?.code||'';
-  const message=String(error?.message||error);
+  const code=String(error?.code||'');
+  const message=String(error?.message||error||'');
   if(tlsCode.test(code)||tlsMessage.test(message))return 'TLS certificate doğrulaması başarısız';
-  if(code==='28P01')return 'Parola doğrulaması başarısız (28P01)';
-  if(code==='ECONNREFUSED'||code==='ETIMEDOUT'||code==='ENOTFOUND')return `Bağlantı başarısız (${code})`;
+  if(/tenant or user not found/i.test(message))return 'Supavisor: kiracı ya da kullanıcı bulunamadı (PGUSER <rol>.<proje-ref> biçiminde ve rol oluşturulmuş olmalı)';
+  if(code==='28000'||/not permitted to log in|no pg_hba\.conf entry/i.test(message)){
+    if(/not permitted to log in/i.test(message))return 'Rol giriş yapamıyor (28000): NOLOGIN ya da kaldırılmış';
+    return 'Yetkilendirme reddi (28000)';
+  }
+  if(/password authentication failed/i.test(message))return SQLSTATE['28P01'];
+  if(SQLSTATE[code])return SQLSTATE[code];
+  if(NET.has(code))return `Bağlantı başarısız (${code})`;
+  if(/server version mismatch|aborting because of server version/i.test(message))return 'pg_dump sürümü sunucuyla uyumsuz';
+  if(/invalid snapshot identifier|could not import the requested snapshot/i.test(message))return 'Anlık görüntü içe alınamadı';
+  if(/permission denied/i.test(message))return SQLSTATE['42501'];
+  if(/too many connections|remaining connection slots/i.test(message))return SQLSTATE['53300'];
+  if(/could not translate host name|could not connect to server|connection to server .* failed/i.test(message))return 'Bağlantı başarısız (sunucu adı ya da ağ)';
   return 'İşlem başarısız; ilgili kontrolün runbook adımını inceleyin';
 }
 
@@ -171,7 +196,7 @@ async function g19Check({conn,expectRole=EXPECT_ROLE,pgBin=process.env.NAKGO_PG_
   return done();
 }
 
-module.exports={g19Check,sessionModeProbe,connFromEnv,roleOfUser,EXPECT_ROLE,WRONG_CA};
+module.exports={g19Check,sessionModeProbe,errorDetail,connFromEnv,roleOfUser,EXPECT_ROLE,WRONG_CA};
 
 if(require.main===module){
   (async()=>{

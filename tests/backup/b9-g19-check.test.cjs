@@ -7,7 +7,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const {spawnSync,execFileSync}=require('node:child_process');
-const {g19Check,sessionModeProbe,roleOfUser,WRONG_CA}=require('../../tools/backup/g19-check.cjs');
+const {g19Check,sessionModeProbe,errorDetail,roleOfUser,WRONG_CA}=require('../../tools/backup/g19-check.cjs');
 const {startCluster,adminClient}=require('../../tools/backup/pg-cluster.cjs');
 const {binPath,toolMajor}=require('../../tools/backup/dump.cjs');
 
@@ -19,6 +19,35 @@ test('roleOfUser: Supavisor kullanıcı adından rol; yanlış kök sertifika do
   assert.equal(roleOfUser(ROLE),ROLE);
   const pem=fs.readFileSync(WRONG_CA,'utf8');
   assert.match(pem,/^-----BEGIN CERTIFICATE-----/);assert.doesNotMatch(pem,/PRIVATE KEY/);
+});
+
+
+test('errorDetail: bilinen hatalar sabit metinle adlandırılır; sunucu adı, kullanıcı, parola ve bağlantı dizesi rapora sızmaz',()=>{
+  const host='aws-0-eu-central-1.pooler.supabase.com',user='nakgo_bootstrap_reader.abcdefghijklmnopqrst',pw='S3cr3t-Parola-xyz';
+  const url=`postgresql://${user}:${pw}@${host}:5432/postgres`;
+  const E=(message,code)=>Object.assign(new Error(message),code?{code}:{});
+  const cases=[
+    [E(`password authentication failed for user "${user}"`,'28P01'),/Parola doğrulaması başarısız \(28P01\)/],
+    [E(`role "nakgo_bootstrap_reader" is not permitted to log in`,'28000'),/giriş yapamıyor \(28000\)/],
+    [E(`no pg_hba.conf entry for host "10.0.0.1", user "${user}"`,'28000'),/Yetkilendirme reddi \(28000\)/],
+    [E(`(ENOTFOUND) tenant/user ${user} not found`,'XX000'),/İşlem başarısız/],
+    [E('Tenant or user not found','XX000'),/Supavisor: kiracı ya da kullanıcı bulunamadı/],
+    [E(`sorry, too many clients already for ${user}`,'53300'),/Bağlantı sınırı aşıldı \(53300\)/],
+    [E(`connect ECONNREFUSED ${host}:5432`,'ECONNREFUSED'),/Bağlantı başarısız \(ECONNREFUSED\)/],
+    [E(`getaddrinfo EAI_AGAIN ${host}`,'EAI_AGAIN'),/Bağlantı başarısız \(EAI_AGAIN\)/],
+    [E(`Hostname/IP does not match certificate's altnames: Host: ${host}`,'ERR_TLS_CERT_ALTNAME_INVALID'),/TLS certificate/],
+    [`pg_dump: error: connection to server at "${host}" (10.0.0.1), port 5432 failed: FATAL:  password authentication failed for user "${user}"`,/Parola doğrulaması/],
+    [`pg_dump: error: aborting because of server version mismatch\npg_dump: detail: server version: 18.1; pg_dump version: 17.6`,/pg_dump sürümü/],
+    [`pg_dump: error: query failed: ERROR:  invalid snapshot identifier: "00000003-0000001B-1"`,/Anlık görüntü içe alınamadı/],
+    [`pg_dump: error: query failed: ERROR:  permission denied for table ilan`,/Yetki reddi \(42501\)/],
+    [`pg_dump: error: could not translate host name "${host}" to address`,/sunucu adı ya da ağ/],
+    [E(`${url} beklenmeyen bir şey`),/İşlem başarısız; ilgili kontrolün runbook adımını inceleyin/],
+  ];
+  for(const [err,re] of cases){
+    const d=errorDetail(err);
+    assert.match(d,re,String(err&&err.message||err));
+    for(const secret of [host,user,pw,url,'10.0.0.1','abcdefghijklmnopqrst','ilan'])assert.ok(!d.includes(secret),`sızıntı (${secret}): ${d}`);
+  }
 });
 
 const freePort=()=>new Promise((res,rej)=>{const s=net.createServer();s.on('error',rej);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>res(p));});});
@@ -148,6 +177,17 @@ test('G19 denetimi gerçek TLS (verify-full) ile',async t=>{
         await new Promise(r=>setTimeout(r,300));
         fs.rmSync(pb,{recursive:true,force:true});
       }
+    });
+
+    await t.test('hata türleri gerçek sunucuda: yanlış parola 28P01, giriş yapamayan rol 28000; parola ve sunucu adı rapora girmez',async()=>{
+      const bad=await run({password:'test-only-yanlis-parola'});
+      const c1=byCode(bad);assert.equal(c1.connect.ok,false);assert.match(c1.connect.detail,/Parola doğrulaması başarısız \(28P01\)/);
+      await adm.query(`alter role ${ROLE} nologin`);
+      try{
+        const x=await run();const c2=byCode(x);
+        assert.equal(c2.connect.ok,false);assert.match(c2.connect.detail,/giriş yapamıyor \(28000\)/);
+        assert.doesNotMatch(JSON.stringify([bad,x]),/test-only|localhost|127\.0\.0\.1|nakgo_bootstrap_reader\./);
+      }finally{await adm.query(`alter role ${ROLE} login`);}
     });
 
     await t.test('sunucu sertifikası IP adresini de kapsıyorsa sunucu adı kontrolü bunu yakalar',async()=>{
