@@ -16,6 +16,8 @@
 
 ## Adımlar
 
+İlk elle yedek (A, B, K9, çapa) için doldurulacak tutanak ve komutlar: [key-ceremony-tutanak.md](key-ceremony-tutanak.md).
+
 1. **Hazırlık.** Ağ bağlantısı kapalı, temiz bir makine. Gerekli araçlar (`age`, `age-keygen`, Node) önceden, sürümü ve
    SHA-256'sı doğrulanarak USB ile getirilir.
 2. **A ve B.** `age-keygen -o A.key` (sahip), `age-keygen -o B.key` (ikinci yetkili). Her biri kâğıda basılır ve parola
