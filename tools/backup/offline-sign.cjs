@@ -34,6 +34,9 @@ const {run}=require('./dump.cjs');
 
 const RECIPIENTS_FILE=path.join(__dirname,'../../ops/backup/recipients.txt');
 const CONFIG_FILE=path.join(__dirname,'../../ops/backup/config.json');
+/** Yapılandırma katı okunur (yinelenen anahtar, kesir yok); imzaya girmediği ve açık anahtarlar PEM olduğu için değerlerde
+ * yalnız \n kabul edilir. Güven yine çapa ve kâğıttaki hash'ledir (3. denetim). */
+const readConfig=(file=CONFIG_FILE)=>SJ.parse(fs.readFileSync(file,'utf8'),{allowNewline:true});
 const PACKAGE_MAX=2**31-1;
 const RESTORE_ROLE='nakgo_restore';
 const SAFE_FS_CODES=['EPATH','EROOT','ESYMLINK','ENOTDIR','ENOPROC','ELIMIT','ETYPE','ERACE','EHARDLINK','ESIZE'];
@@ -330,7 +333,7 @@ async function levelTwo({req,pkg,anchor,refDoc,identityFile,identityLabel,recipi
     cron:{jobs:jobs.length,inactive:jobs.filter(j=>j&&j.active===false).length},triggers:ref.triggers.length,schema:'match',reference,contract};
 }
 
-module.exports={offlineSign,networkOffline,validateAnchor,anchorSha256,checkTarList,spkiB64,loadK9,ANCHOR_KEYS,TAR_RE};
+module.exports={offlineSign,networkOffline,readConfig,validateAnchor,anchorSha256,checkTarList,spkiB64,loadK9,ANCHOR_KEYS,TAR_RE};
 
 /* ---------- CLI ---------- */
 function readHidden(prompt){
@@ -353,7 +356,7 @@ if(require.main===module)(async()=>{
   const key=path.resolve(need('--k9-key'));
   const r=await offlineSign({usbDir:need('--usb'),anchorSha256:need('--anchor-sha256'),confirmCode:need('--confirm-code'),
     identityFile:arg('--identity'),identityLabel:arg('--identity-label'),keyDir:path.dirname(key),keyName:path.basename(key),
-    passphrase:()=>readHidden('K9 parolası: '),config:SJ.parse(fs.readFileSync(CONFIG_FILE,'utf8')),level:arg('--level')||'L2',
+    passphrase:()=>readHidden('K9 parolası: '),config:readConfig(),level:arg('--level')||'L2',
     pgInstall:arg('--pg-install'),pgBin:arg('--pg-bin'),pgDirs:(arg('--pg-dirs')||'').split(',').filter(Boolean),ageBin:arg('--age')||'age',
     identityFileB:arg('--identity-b'),log:m=>console.error(m)});
   console.log(JSON.stringify({ok:r.ok,code:r.code||null,response:r.response_name||null,short_code:r.short_code||null,level:r.level||null,cleanup_failed:r.cleanup_failed===true,repo_commit:r.record?r.record.repo_commit:null},null,1));

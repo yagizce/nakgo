@@ -8,6 +8,8 @@
  *   - Sayılar yalnız tam sayı, Number.isSafeInteger (en çok Number.MAX_SAFE_INTEGER = 2^53-1); kesir, üs, başta sıfır, -0 yok.
  *   - Derinlik ve eleman sayısı sınırlı.
  *   - parseCanonical: dosyanın baytları, kanonik yazımla BİREBİR aynı olmalı (boşluk, sıra ve kaçış hilesi yok).
+ *   - parse(text,{allowNewline:true}): yalnız imzaya girmeyen, PR ile incelenen ops/backup/config.json için; dizgide
+ *     yalnız \n kabul edilir (açık anahtarlar PEM'dir). Diğer bütün kurallar aynıdır; imzalı dosyalar bu seçenekle okunmaz.
  * Kanonik yazım: anahtarlar UTF-16 kod birimi sırasıyla (JS varsayılan sort) sıralı, boşluksuz, JSON.stringify kaçışları. */
 'use strict';
 const crypto=require('node:crypto');
@@ -15,14 +17,14 @@ const crypto=require('node:crypto');
 const LIMITS={depth:16,items:4096,string:1<<20};
 const fail=m=>{throw Object.assign(Error('katı JSON: '+m),{code:'strict_json'});};
 
-function checkString(s){
+function checkString(s,allowNewline=false){
   if(!s.isWellFormed())fail('yalnız vekil karakter');
-  if(/[\u0000-\u001f\u007f]/.test(s))fail('kontrol karakteri');
+  if((allowNewline?/[\u0000-\u0009\u000b-\u001f\u007f]/:/[\u0000-\u001f\u007f]/).test(s))fail('kontrol karakteri');
   if(s.normalize('NFC')!==s)fail('NFC olmayan dizgi');
   if(s.length>LIMITS.string)fail('dizgi çok uzun');
 }
 
-function parse(text){
+function parse(text,{allowNewline=false}={}){
   if(typeof text!=='string')fail('metin değil');
   if(text.charCodeAt(0)===0xfeff)fail('BOM');
   let i=0,items=0;
@@ -47,7 +49,7 @@ function parse(text){
       i++;const a=[];ws();if(text[i]===']'){i++;return a;}
       for(;;){a.push(value(depth+1));ws();if(text[i]===','){i++;continue;}if(text[i]===']'){i++;return a;}fail('"," ya da "]" bekleniyor');}
     }
-    if(c==='"')return str();
+    if(c==='"')return str(allowNewline);
     if(text.startsWith('true',i)){i+=4;return true;}
     if(text.startsWith('false',i)){i+=5;return false;}
     if(text.startsWith('null',i)){i+=4;return null;}
@@ -59,13 +61,13 @@ function parse(text){
     const n=Number(m[0]);if(!Number.isSafeInteger(n))fail('güvenli tam sayı sınırı aşıldı');
     i+=m[0].length;return n;
   };
-  const str=()=>{
+  const str=(newlineOk=false)=>{
     // JSON dizgisi: kaçışları JSON.parse ile çöz (yalnız dizgi parçası verilir; yinelenen anahtar sorunu yok).
     let j=i+1;
     for(;j<text.length;j++){const ch=text[j];if(ch==='\\'){j++;continue;}if(ch==='"')break;if(ch.charCodeAt(0)<0x20)fail('dizgide kontrol karakteri');}
     if(j>=text.length)fail('kapanmayan dizgi');
     let s;try{s=JSON.parse(text.slice(i,j+1));}catch{fail('geçersiz dizgi kaçışı');}
-    i=j+1;checkString(s);return s;
+    i=j+1;checkString(s,newlineOk);return s;
   };
   const v=value(0);ws();if(i!==text.length)fail('fazladan içerik');
   return v;
