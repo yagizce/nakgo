@@ -78,6 +78,29 @@ test('katı JSON: yinelenen anahtar, kesir, büyük sayı, -0, BOM, kontrol kara
   const o=SJ.parse('{"__proto__":{"x":1}}');assert.equal(Object.getPrototypeOf(o),null);assert.equal(({}).x,undefined);
 });
 
+test('offline-sign yapılandırması: gerçek PEM\'li config.json dosyadan okunur; gevşetme yalnız dizgideki \\n, imzalı dosyaların kuralı değişmez',()=>{
+  // Tören çıktısıyla aynı biçim: trusted_k9 değeri PEM (satır sonlu), dosya JSON.stringify(…,null,2) ile yazılmış.
+  const k9=C.testKeyPair(),a=hex(32);
+  const cfg={...JSON.parse(fs.readFileSync(path.join(root,'ops/backup/config.json'),'utf8')),recipients_sha256:hex(32),
+    trusted_k9:{[k9.keyId]:k9.publicKey},active_k9:k9.keyId,trusted_anchors:{[a]:{created_at:'2026-11-30T10:00:00.000Z'}},active_anchor_sha256:a};
+  const file=path.join(tmp(),'config.json');fs.writeFileSync(file,JSON.stringify(cfg,null,2)+'\n');
+  throwsCode(()=>SJ.parse(fs.readFileSync(file,'utf8')),'strict_json','varsayılan katı okuma PEM\'i reddeder');
+  const read=OS.readConfig(file);
+  assert.equal(read.trusted_k9[k9.keyId],k9.publicKey,'PEM aynen okunur');
+  assert.deepEqual(MF.k9ConfigProblems(read),[],'tören çıktısı yapılandırma denetiminden geçer');
+  assert.equal(OS.spkiB64(read.trusted_k9[k9.keyId]),crypto.createPublicKey(k9.publicKey).export({type:'spki',format:'der'}).toString('base64'));
+  // Yalnız \n gevşer: diğer kontrol karakterleri, yinelenen anahtar, kesir ve BOM yine reddedilir.
+  for(const [label,t] of [['\\r','{"a":"x\\ry"}'],['\\t','{"a":"x\\ty"}'],['\\u0000','{"a":"x\\u0000"}'],['DEL','{"a":"x\\u007f"}'],
+    ['yinelenen','{"a":"x\\ny","a":1}'],['anahtarda \\n','{"a\\nb":1}'],['kesir','{"a":1.5}'],['BOM','﻿{"a":1}'],['ham satır sonu dizgide','{"a":"x\ny"}']])
+    throwsCode(()=>SJ.parse(t,{allowNewline:true}),'strict_json',label);
+  assert.equal(SJ.parse('{"a":"x\\ny"}',{allowNewline:true}).a,'x\ny');
+  // İmzalı dosyalar (istek, yanıt, kayıt, çapa) kanonik okunur ve satır sonu kabul etmez.
+  throwsCode(()=>SJ.parseCanonical(Buffer.from('{"a":"x\\ny"}')),'strict_json','kanonik okuma gevşemez');
+  // CLI yapılandırmayı yalnız bu fonksiyonla okur.
+  const src=fs.readFileSync(path.join(root,'tools/backup/offline-sign.cjs'),'utf8');
+  assert.match(src,/config:readConfig\(\)/);assert.doesNotMatch(src,/config:SJ\.parse\(/);
+});
+
 /* ---------- şemalar ---------- */
 test('istek ve kayıt şemaları izin listesi: fazladan alan, serbest metin, yanlış tür ve bağsız anahtar reddedilir',()=>{
   const S=synth();
