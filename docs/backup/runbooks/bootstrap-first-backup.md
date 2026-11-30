@@ -51,7 +51,10 @@
 4. **Makine:** tam disk şifreli, güncel; PostgreSQL 17 istemcisi (`pg_dump`, `pg_restore`) ve yerel PostgreSQL 17
    sunucusu (doğrulama için), `age` 1.1+, Node 24. node-pg yalnız sabit sürümle (8.23.1, `ops/backup/ci` lockfile'ı):
    `npm ci --prefix ops/backup/ci --ignore-scripts --no-audit --no-fund` ve `NODE_PATH=ops/backup/ci/node_modules`.
-   Başka bir node-pg sürümüyle araçlar bağlanmadan durur.
+   Başka bir node-pg sürümüyle araçlar bağlanmadan durur. Yerel testler (`npm run test:backup`) bunlara ek olarak
+   PGlite ister; test bağımlılıkları ayrı, kilitli manifestten repo dışına kurulur ve yalnız testlerde kullanılır:
+   [Yerel test bağımlılıkları](../../development.md#yerel-test-bağımlılıkları-linux--wsl). Yedek araçları her zaman
+   `ops/backup/ci` kurulumuyla çalıştırılır.
 5. **Bağlantı:** Supavisor oturum modu (5432), `sslmode=verify-full`, Supabase kök sertifikası. 6543 reddedilir.
 
 ## Bootstrap rolü

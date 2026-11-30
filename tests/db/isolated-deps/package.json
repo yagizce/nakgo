@@ -1,0 +1,9 @@
+{
+  "name": "nakgo-db-test-runtime",
+  "private": true,
+  "description": "Yerel veritabanı ve yedek testlerinin çalışma anı bağımlılıkları (PGlite ve node-pg). Uygulama bağımlılıksızdır; bu paketler repo dışındaki ayrı bir klasöre yalnız npm ci --ignore-scripts ile kurulur ve NODE_PATH ile yüklenir. Paket sürümleri CI ile aynıdır (CI alt bağımlılıkları kilitlemez); node-pg ağacı ops/backup/ci lockfile'ıyla aynıdır.",
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.14",
+    "pg": "8.23.1"
+  }
+}
