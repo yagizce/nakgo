@@ -80,6 +80,12 @@ test('bootstrap rolü (gerçek PostgreSQL, Production biçiminde kaynak)',async 
       assert.equal(await roleRow(),undefined);
     });
 
+    await t.test('ön koşul: oluşturma --single-transaction olmadan çalıştırılırsa hiçbir şey oluşmaz',async()=>{
+      const r=psql(CREATE,{valid_until:days(7)},{single:false});
+      assert.notEqual(r.code,0);assert.match(r.err,/tek işlem içinde çalışmıyor/);
+      assert.equal(await roleRow(),undefined,'rol yarım kalmadı');
+    });
+
     await t.test('oluşturma: yalnız beklenen öznitelikler ve tek üyelik; parola yok; ikinci çalıştırma reddedilir',async()=>{
       const r=psql(CREATE,{valid_until:days(7)});
       assert.equal(r.code,0,r.err);

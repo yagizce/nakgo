@@ -10,7 +10,15 @@
 -- Salt okunurluk oturum ayarına dayanmaz: rolün hiçbir yazma yetkisi, nesne sahipliği ya da yazabilen bir role üyeliği
 -- yoktur. default_transaction_read_only yalnız ek katmandır (oturum kapatabilir).
 
+-- Tek işlem denetimi: --single-transaction olmadan her komut ayrı commit edilir ve son denetim düşerse rol yarım kalır.
+-- İlk iki komutun işlem kimliği karşılaştırılır; farklıysa betik hiçbir şey oluşturmadan durur.
+\set ON_ERROR_STOP on
+select pg_current_xact_id()::text as nakgo_create_xid \gset
+select set_config('nakgo.create_xid',:'nakgo_create_xid',true);
 do $$ begin
+  if current_setting('nakgo.create_xid',true) is distinct from pg_current_xact_id()::text then
+    raise exception 'betik tek işlem içinde çalışmıyor: --single-transaction ile çalıştırın; hiçbir şey oluşturulmadı';
+  end if;
   if exists(select 1 from pg_roles where rolname='nakgo_bootstrap_reader') then
     raise exception 'nakgo_bootstrap_reader zaten var: önce bootstrap-role-drop.sql ile kaldırın';
   end if;

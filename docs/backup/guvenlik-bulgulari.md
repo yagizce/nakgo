@@ -75,7 +75,7 @@ referansını içerebilir (ör. `db.<proje-ref>.supabase.co`). G19 raporu PR #16
 |---|---|
 | Kayıt | 29.11.2026; `nakgo_bootstrap_reader` tasarımının son incelemesi, yerel PostgreSQL 17 testleri ve Production'da salt okunur katalog sorguları |
 | Önem | Orta. Rolün parolası sızarsa geçerli; kullanıcı verisi değiştirilemez, yalnız aşağıdaki yollar açıktır. |
-| Durum | **Açık.** Rol Production'da oluşturulmadı. Aşağıdaki kararlar rol oluşturmadan (ilk yedek aşaması) önce verilmelidir. |
+| Durum | **Açık; riskler kabul edildi (29–30.11.2026, sahip).** Kararlar aşağıda "Kararlar" bölümünde. Rol Production'da oluşturulmadı. Kapanış koşulları: (1) parola öncesi yan yol denetiminin sonucu bu kayda yazılmış olmalı; (2) ilk yedekten sonra rol, kaldırma betiğiyle silinmiş olmalı. |
 | Yer | `ops/backup/bootstrap-role.sql`, `ops/backup/bootstrap-role-drop.sql`, `docs/backup/runbooks/bootstrap-first-backup.md` |
 
 **Neden.** `pg_read_all_data` bütün şemalarda USAGE verir; `BYPASSRLS` RLS'i atlar. Rol `default_transaction_read_only`
@@ -91,32 +91,48 @@ betiklerle ölçüldü).**
    - **Production (29.11.2026):** PUBLIC'e ya da `pg_read_all_data`'ya açık tek SECURITY DEFINER fonksiyon
      `public.rls_auto_enable` (olay tetikleyicisi; çağrılamaz). Bu yol bugün kapalı.
    - Yalnız PUBLIC'e bakan ve `pg_catalog`'u dışarıda bırakan denetim eksiktir; doğru sorgu aşağıda.
-2. **`cron.job_run_details` silme yolu:** pg_cron bu tabloya PUBLIC DELETE verir ve kendi satırınla sınırlayan bir RLS
+2. **`cron.job_run_details` silme yolu (karar: kabul):** pg_cron bu tabloya PUBLIC DELETE verir ve kendi satırınla sınırlayan bir RLS
    politikası kullanır. API rollerinin (`anon`, `authenticated`, `service_role`) `cron` şemasında USAGE yetkisi yoktur;
    onlar için yol kapalıdır. Bootstrap rolü ise USAGE'ı `pg_read_all_data`'dan, RLS'i atlamayı BYPASSRLS'ten aldığı
    için, salt okunur ayarı kapatınca **bütün zamanlanmış iş geçmişini silebilir** (yerelde ölçüldü: `DELETE 2`).
    - **Production (29.11.2026):** PUBLIC'e açık tek yazma yetkisi budur (`cron.job_run_details` DELETE, RLS açık).
    - Etki: yalnız pg_cron çalışma geçmişi; kullanıcı verisi değil. Yedek kapsamı `cron.job`'u okur, bu tabloyu değil.
-   - Seçenekler (sahibin kararı): (a) kabul; (b) rol oluşturmadan önce ayrı onayla Production'da
-     `revoke delete on cron.job_run_details from public` (pg_cron'un kullanıcıların kendi geçmişini silmesine izin veren
-     varsayılanı kalkar; uygulamanın kendi kodu bu yetkiyi kullanmıyor).
-   - Parola vermeden önceki yan yol denetimindeki "yazılabilir tablo" sorgusu bu satırı gösterir; karar verilmeden
-     parola verilmez.
-3. **Kapatılamayan PUBLIC yollar (gerçek, ölçüldü):** `lo_create`/`lo_from_bytea`/`lowrite` (rolün sahibi olduğu kalıcı
+   - Seçenekler: (a) kabul; (b) Production'da `revoke delete on cron.job_run_details from public`. Karar (a); bkz.
+     "Kararlar". (b) sahibin `postgres` oturumuyla uygulanamaz: yetkiyi `supabase_admin` vermiş ve tablonun sahibi o;
+     `postgres` süper kullanıcı değil ve o role üye değil (Production salt okunur katalog sorgusu, 29.11.2026).
+     PostgreSQL'de REVOKE yalnız komutu çalıştıranın verdiği yetkiyi kaldırır; aynı düzende yerel PostgreSQL 17'de
+     komut hatasız bitti ve PUBLIC DELETE yerinde kaldı. Supabase'de denenmedi.
+   - Parola vermeden önceki yan yol denetimindeki "yazılabilir tablo" sorgusu bu satırı gösterir; kabul edildiği için
+     parolayı engellemez (bkz. "Kararlar").
+3. **Kapatılamayan PUBLIC yollar (gerçek, ölçüldü; karar: kabul):** `lo_create`/`lo_from_bytea`/`lowrite` (rolün sahibi olduğu kalıcı
    büyük nesne), `pg_logical_emit_message` (salt okunur işlemde de çalışır), geçici tablo ve `pg_temp` fonksiyonu,
    oturum düzeyi danışma kilidi (uygulamanın kilit anahtarını tutarak ilgili işlemleri "lock timeout"a düşürebilir),
    kendi rol ayarını (`ALTER ROLE … SET`) ve kendi parolasını değiştirme. Kapalı olduğu ölçülenler: başkasının büyük
    nesnesini okuma/yazma/silme, `ALTER ROLE` ile süre ya da bağlantı sınırı, `SET ROLE`, şemada/veritabanında CREATE,
    replikasyon yuvası, başka oturumu sonlandırma, `COPY` ile dosyaya yazma.
-4. **Oluşturma betiği tek işlemi kendisi denetlemiyor:** `--single-transaction` olmadan çalıştırılınca ve son denetim
+4. **Oluşturma betiği tek işlemi kendisi denetlemiyordu (giderildi):** `--single-transaction` olmadan çalıştırılınca ve son denetim
    düşünce rol yarım kalır (yerelde ölçüldü: LOGIN açık, 30 günlük süre, üyelik verilmiş). Kaldırma betiği bunu
    temizler. Oluşturma komutunda bayrak zorunludur; betiğe kaldırma betiğindeki gibi bir işlem denetimi eklenmesi
    önerilir (araç paketi özetini etkilemez; `ops/backup/*.sql` özette değildir).
-5. **Kaldırma betiği büyük nesnede durur ama temizlik yolu belgede yok:** Rol büyük nesne oluşturduysa kaldırma
+5. **Kaldırma betiği büyük nesnede durur, temizlik yolu belgede yoktu (giderildi):** Rol büyük nesne oluşturduysa kaldırma
    betiği sahiplik bağını görüp güvenle durur (rol NOLOGIN kalır). `postgres` süper kullanıcı olmadığı için
    `lo_unlink`, `REASSIGN OWNED` ve `DROP OWNED` reddedilir. Yerelde çalışan yol:
    `grant nakgo_bootstrap_reader to postgres with set true, inherit false` → `set role nakgo_bootstrap_reader` →
    `select lo_unlink(<oid>)` → `reset role` → `revoke nakgo_bootstrap_reader from postgres` → kaldırma betiği.
+
+**Kararlar (sahip, 29–30.11.2026).**
+- **Madde 2 (`cron.job_run_details` silme): kabul.** Etki yalnız pg_cron çalışma geçmişidir; kullanıcı verisi ve
+  `cron.job`'daki işlerin kendisi etkilenmez. Koşullar: rol en fazla 14 gün yaşar (`VALID UNTIL`, betik denetler) ve
+  ilk yedek bitince daha erken kaldırılır; parola yalnız sahipte, parola yöneticisinde kalır; repoya, CI'a, sohbete
+  ya da çevrim içi başka bir makineye yazılmaz. Parola öncesi denetimde "yazılabilir tablo" sorgusunun bu satırı
+  göstermesi beklenir ve bu karar nedeniyle parola verilmesini engellemez; başka bir satır çıkarsa parola verilmez.
+- **Madde 3 (kapatılamayan PUBLIC yollar): kabul.** Aynı süre ve parola koşullarıyla. Bu yollar kullanıcı verisini
+  değiştirmez ya da yetki yükseltmez. Başlıca etki erişilebilirliktir: parolayı ele geçiren biri rol yaşarken kalıcı
+  büyük nesneyle diski, `pg_logical_emit_message` ile WAL'ı şişirebilir (veritabanının tamamını etkileyen bir kesintiye
+  kadar) ya da danışma kilidiyle uygulamanın ilgili işlerini geciktirebilir. Büyük nesneler kaldırmada temizlenir.
+- **Madde 4: giderildi.** `bootstrap-role.sql` tek işlem içinde çalışmadığını kendisi denetler ve hiçbir şey
+  oluşturmadan durur; test `tests/backup/b9-bootstrap-role.test.cjs`.
+- **Madde 5: giderildi.** Temizlik adımları `docs/backup/runbooks/bootstrap-first-backup.md` → "Kaldırma" bölümünde.
 
 **Rol oluşturmadan önce Production'da salt okunur çalıştırılacak sorgu** (bütün şemalar; PUBLIC, `pg_read_all_data` ve
 onun üye olduğu roller; fonksiyon ve prosedürler; `'public'` küçük harfle):

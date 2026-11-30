@@ -82,7 +82,7 @@ onu kullanır); parolası verilmez, parola atamak desteklenmeyebilir ya da bağl
 | Yazma | Hiçbir tabloda INSERT/UPDATE/DELETE/TRUNCATE, şemada CREATE, dizide `nextval`, rol oluşturma, `SET ROLE` yok. | Salt okunurluk **yetkiye** dayanır; test, `default_transaction_read_only` kapatılmışken bile 60+ tabloda yazmanın reddedildiğini gösterir. |
 | RLS | `BYPASSRLS` | Tam şemalardaki 20 tablonun tamamında, `auth.users`, `cron.job` ve diğer kapsam tablolarında RLS açık. Olmadan `cron.job` yalnız rolün kendi işlerini gösterir (sessiz eksik) ve `pg_dump` (`row_security=off`) hata verir. Rol düzeyindedir, tablo bazında daraltılamaz; etkisi rolün okuyabildiği tablolarla sınırlıdır. |
 | Ek katman | `default_transaction_read_only=on`, `statement_timeout=15min`, `lock_timeout=30s`, `idle_in_transaction_session_timeout=20min` | Güvenlik sınırı değil (oturum kapatabilir); araç ayrıca oturumu ve işlemi salt okunur açar. |
-| Bilinen yan yollar | Varsayılan salt okunurluk oturumda kapatılırsa: oturuma özel geçici tablo (PUBLIC `TEMP`) ve büyük nesne oluşturma. | Kalıcı veriye dokunmaz; oturum kapanınca geçici tablo silinir. Araç bu ayarı kapatmaz. |
+| Bilinen yan yollar | Varsayılan salt okunurluk oturumda kapatılırsa: `cron.job_run_details` silme (pg_cron çalışma geçmişi), büyük nesne oluşturma, geçici tablo ve diğerleri; tam liste ve kabul koşulları: `docs/backup/guvenlik-bulgulari.md` B-2026-11-29-2. | Kullanıcı verisine ve cron işlerine dokunmaz; sahip tarafından kabul edildi (30.11.2026). Büyük nesne kalıcıdır, kaldırmada temizlenir (aşağıda). Araç bu ayarı kapatmaz. |
 
 `pg_dump` gereksinimleri: tam şemalardaki tüm tablo ve dizilerde SELECT (`LOCK TABLE … ACCESS SHARE` de SELECT ister),
 şema USAGE, katalog okuma, `SET TRANSACTION SNAPSHOT` (her rol), RLS'li tablolar için BYPASSRLS. Büyük nesne yok
@@ -112,9 +112,10 @@ onu kullanır); parolası verilmez, parola atamak desteklenmeyebilir ya da bağl
 
 1. Sahip, kendi makinesinden `postgres` ile bağlanır (Supavisor oturum modu, `verify-full`) ve çalıştırır:
    `psql --single-transaction -v ON_ERROR_STOP=1 -v valid_until='<en fazla 14 gün sonrası>' -f ops/backup/bootstrap-role.sql`.
-   Betik rol varsa, B7 fonksiyonları varsa, tarih geçersizse, sonuç öznitelikleri ya da üyelikleri (rolün üye olduğu
-   ve role üye olan roller) beklenenden farklıysa her şeyi geri alır. Betik `postgres` gibi süper kullanıcı olmayan
-   bir rolle çalıştırılmalıdır; süper kullanıcıyla oluşturucu üyeliği oluşmaz ve betik durur.
+   Betik `--single-transaction` olmadan çalıştırılırsa hiçbir şey oluşturmadan durur. Rol varsa, B7 fonksiyonları
+   varsa, tarih geçersizse, sonuç öznitelikleri ya da üyelikleri (rolün üye olduğu ve role üye olan roller)
+   beklenenden farklıysa her şeyi geri alır. Betik `postgres` gibi süper kullanıcı olmayan bir rolle
+   çalıştırılmalıdır; süper kullanıcıyla oluşturucu üyeliği oluşmaz ve betik durur.
 2. Rol parolasız oluşur ve giriş yapamaz. Parola sahibin makinesinde, parola yöneticisiyle (en az 32 rastgele karakter)
    üretilir ve aynı oturumda `\password nakgo_bootstrap_reader` ile verilir: psql parolayı istemci tarafında SCRAM
    özetine çevirir; düz parola sunucuya, betiğe, Git'e, CI'a, sohbete ya da kabuk geçmişine gitmez. Parola yalnız
@@ -139,6 +140,27 @@ Başarısızlıkta: 2. adım durursa rol NOLOGIN kalır (yeni giriş yapılamaz)
 sorun giderilip betik yeniden çalıştırılır. Rol yoksa iki adım da hiçbir şey yapmaz. Bu davranışların hepsi testte
 sınanır (tek işlem, bağ varken, beklenmeyen üyelik varken (iki yönde), `pg_signal_backend` yokken, başarılı
 kaldırma, tekrar çalıştırma).
+
+**Büyük nesne temizliği (yalnız kaldırma bu yüzden durursa).** Rol, salt okunur varsayılanı kapatıp büyük nesne
+(`lo_create`/`lo_from_bytea`) oluşturduysa kaldırma betiği sahiplik bağını görür ve durur (rol NOLOGIN kalır).
+`postgres` süper kullanıcı olmadığı için `lo_unlink`, `REASSIGN OWNED` ve `DROP OWNED` doğrudan reddedilir. Aynı
+`postgres` oturumunda sırayla (4. adım hata verse de 5. ve 6. adımlar çalıştırılır):
+
+0. `select pg_terminate_backend(pid) from pg_stat_activity where usename = 'nakgo_bootstrap_reader';` — kaldırma
+   betiği bu durumda rolün açık oturumlarına dokunmamıştır; NOLOGIN yalnız yeni girişi keser.
+1. `select oid from pg_largeobject_metadata where lomowner = 'nakgo_bootstrap_reader'::regrole;` — dönen nesne
+   kimlikleri kayda geçirilir (rolün yan yol kullandığının kanıtıdır; olağan durumda satır yoktur).
+2. `grant nakgo_bootstrap_reader to postgres with set true, inherit false;`
+3. `set role nakgo_bootstrap_reader;`
+4. `select lo_unlink(oid) from pg_largeobject_metadata where lomowner = 'nakgo_bootstrap_reader'::regrole;`
+5. `reset role;`
+6. `revoke nakgo_bootstrap_reader from postgres;` — üyelik yeniden yalnız ADMIN olur (kaldırma betiğinin beklediği
+   satır).
+7. 1. adımdaki sorgu boş döner; ardından kaldırma betiği yeniden çalıştırılır.
+
+Yerel PostgreSQL 17'de, `postgres`'i taklit eden süper kullanıcı olmayan rolle sınandı (29.11.2026); Supabase'de
+denenmedi. Rol NOLOGIN olduğu ve açık oturumları 0. adımda kapatıldığı için bu sırada yeni büyük nesne
+oluşturamaz.
 
 Etkiler: başka rollerin bağlantıları, uygulama, Supabase servisleri ve salt okunur bağlayıcı etkilenmez (rol hiçbir
 nesnenin sahibi değil; ona yalnız oluşturucu ADMIN olarak üye). Test, başka bir rolün açık oturumunun kaldırmadan
