@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 test('Worker workerd içinde: rotalar, başlıklar, sınırlama, gövde sınırı, yapılandırılmamış veritabanı', async t => {
   if (!process.env.NAKGO_MINIFLARE) { t.skip('NAKGO_MINIFLARE gerekli'); return; }
   const {Miniflare} = await import(pathToFileURL(process.env.NAKGO_MINIFLARE).href);
-  const mf = new Miniflare({modules: true, scriptPath: path.join(ROOT, 'server/worker.mjs'), modulesRoot: ROOT, compatibilityDate: '2026-01-01', bindings: {LOG_LEVEL: 'error'}});
+  const mf = new Miniflare({modules: true, scriptPath: path.join(ROOT, 'server/worker.mjs'), modulesRoot: ROOT, compatibilityDate: '2026-01-01', cf: false, bindings: {LOG_LEVEL: 'error'}});
   try {
     let r = await mf.dispatchFetch('http://w/health');
     assert.equal(r.status, 200); assert.deepEqual(await r.json(), {ok: true});
