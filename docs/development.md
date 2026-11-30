@@ -52,3 +52,55 @@ Yeni rol, migration veya ürün davranışı bu test bakımıyla devreye alınma
 Varsayılan motor PGlite'tır (`NODE_PATH` ile `@electric-sql/pglite`). `NAKGO_PG_HOST` (soket klasörü veya localhost), `NAKGO_PG_PORT` ve gerekirse `NAKGO_PG_PASSWORD` verilirse aynı testler gerçek PostgreSQL sunucusunda koşar. Bunun için `pg` modülü `NODE_PATH`'te bulunmalıdır. Her çalışma için geçici bir veritabanı açılır ve sonunda silinir. Uzak host reddedilir.
 
 CI'da `db-contract.yml` iki motoru da PostgreSQL 17 ile çalıştırır. Ayrıntılar [API sözleşmesi](api/contract-v0.md) ve [migration güvenliği](migration-safety.md) belgelerindedir.
+
+## Yerel test bağımlılıkları (Linux / WSL)
+
+Uygulama bağımlılıksızdır: kök `package.json` ve `package-lock.json` bilerek boştur ve test paketi eklenmez. Veritabanı ve
+yedek testlerinin paketleri (PGlite ve node-pg) kilitli ayrı bir manifestle, **repo dışındaki** bir klasöre, kurulum
+betikleri çalıştırılmadan kurulur ve `NODE_PATH` ile verilir. CI de aynı deseni kullanır.
+
+| Paket | Sürüm | Kaynak |
+|---|---|---|
+| `@electric-sql/pglite` | 0.3.14 (bağımlılığı yok) | `tests/db/isolated-deps/package-lock.json` (sürüm ve `integrity`) |
+| `pg` (node-pg) | 8.23.1 | Aynı lockfile; alt bağımlılık ağacı `ops/backup/ci/package-lock.json` ile birebir aynıdır |
+
+Node 24.x gerekir (`package.json → engines`).
+
+Kurulum (bir kez; lockfile değişince yeniden):
+
+```sh
+D="$HOME/.cache/nakgo-test-deps"
+mkdir -p "$D" && cp tests/db/isolated-deps/package*.json "$D/"
+npm ci --prefix "$D" --ignore-scripts --no-audit --no-fund
+```
+
+`npm ci` lockfile'daki sürümleri ve `integrity` özetlerini denetler; uyuşmazlıkta durur. Repo içinde `node_modules`
+oluşmaz; `npm install` ya da kökte `npm ci` kullanılmaz. Bu klasör yalnız testler içindir: gerçek yedek, imza ve
+araç paketi özeti `ops/backup/ci` kurulumuyla alınır (özet node-pg'nin bulunduğu `node_modules`'ın tamamını kapsar;
+bu klasörde PGlite da olduğu için özet farklı çıkar).
+
+Çalıştırma:
+
+```sh
+NODE_PATH="$D/node_modules" npm run test:backup     # PGlite (varsayılan)
+NODE_PATH="$D/node_modules" npm run test:db         # bütün veritabanı testleri (test:backup dahil)
+```
+
+Gerçek PostgreSQL 17 için aynı `NODE_PATH` ile `NAKGO_PG_HOST` (soket klasörü veya localhost), `NAKGO_PG_PORT`,
+`NAKGO_PG_PASSWORD`, PostgreSQL 17 istemci araçlarının klasörü `NAKGO_PG_BIN` ve gerekiyorsa `NAKGO_PG_SERVER`,
+`NAKGO_PG_RUN_AS` verilir (değerler için `.github/workflows/db-contract.yml`). PostgreSQL 16 `pg_dump`/`pg_restore` 17
+sunucusunu reddeder; o testler başarısız olur ve başarılı sayılmaz. PostgREST isteyen HTTP testleri `NAKGO_POSTGREST_BIN`
+verilmezse atlanır; CI'da `db-http.yml` çalıştırır.
+
+**PGlite yoksa:** `NODE_PATH` verilmezse ya da paket kurulmamışsa testler başlamadan şu ham hatayla durur:
+
+```text
+Cannot find module '@electric-sql/pglite'
+Require stack:
+- …/tools/db-lib.cjs
+- …/tools/backup/privilege-audit.cjs
+```
+
+Bu bir test hatası değil, eksik kurulumdur: yukarıdaki kurulumu yapıp `NODE_PATH` ile yeniden çalıştırın. `pg`
+eksikse gerçek PostgreSQL modunda aynı biçimde `Cannot find module 'pg'` görülür. Hata metni bilerek kodda
+değiştirilmez: `tools/db-lib.cjs` ve `tools/backup/` araç paketi özetinin içindedir.
