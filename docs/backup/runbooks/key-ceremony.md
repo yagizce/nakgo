@@ -20,8 +20,9 @@
 
 1. **Hazırlık.** Ağ bağlantısı kapalı, temiz bir makine. Gerekli araçlar (`age`, `age-keygen`, Node) önceden, sürümü ve
    SHA-256'sı doğrulanarak USB ile getirilir.
-2. **A ve B.** `age-keygen -o A.key` (sahip), `age-keygen -o B.key` (ikinci yetkili). Her biri kâğıda basılır ve parola
-   korumalı USB'ye yazılır. Açık anahtar satırları (`age1…`) not edilir.
+2. **A ve B.** `age-keygen -o A.key` (sahip), `age-keygen -o B.key` (ikinci yetkili). Her biri kâğıda elle yazılır ve
+   parola korumalı USB'ye yazılır. Açık anahtar satırları (`age1…`) not edilir. Ayrıntılı adımlar:
+   [b-anahtar-emanetcisi.md](b-anahtar-emanetcisi.md).
 3. **K2.** Çevrim dışı makinede ed25519 anahtarı üretilir. Gizli kısım kâğıt + USB. Açık PEM ve 16 haneli kimlik not
    edilir (`tools/backup/crypto.cjs → keyIdOf`).
 3a. **K9 ve çapa (imza makinesinde, ağ kapalı).** ed25519 anahtarı üretilir ve yalnız parola korumalı olarak yazılır
