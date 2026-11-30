@@ -43,6 +43,12 @@ PostgreSQL, node-pg) imza `toolset_mismatch` ile reddedilir ve çapa yenilenir.
 - [ ] Ağ kartları çıkarılmış ya da devre dışı (kablosuz dahil): `ip -br link` yalnız `lo` gösterir.
 - [ ] Root olarak çalışılmayacak; PostgreSQL ayrı bir sistem kullanıcısıyla çalıştırılacaksa onun adı
       (`NAKGO_PG_RUN_AS`) not edildi.
+- [ ] Denetim betiği hatasız bitti (salt okunur; ağ, şifreli disk, araç sürümleri, repo commit'i ve node-pg ağacını
+      denetler, tutanağa yazılacak SHA-256'ları ve araç paketi özetini basar):
+      `PGI=… PGB=… bash ops/backup/signing-machine-check.sh <bölüm 0'daki commit>` → son satır `TAMAM`.
+      Araç paketi özeti: ____________ (törende 2.3'te aynı çıkmalıdır)
+- [ ] A/B prosedürünün provası, törende kullanılacak iki LUKS'lu USB bellekle ve deneme anahtarlarıyla yapıldı ve
+      geçti ([b-anahtar-emanetcisi.md](b-anahtar-emanetcisi.md), "Prova"). Prova yapılmadan tören başlamaz.
 
 Aşağıdaki değerler törende ve her `offline-sign`'da **aynı** kullanılır (araç özeti yola ve sıraya bağlıdır):
 
@@ -56,7 +62,8 @@ Aşağıdaki değerler törende ve her `offline-sign`'da **aynı** kullanılır 
 ## 2. Tören (iki kişi birlikte, ağ kapalı)
 
 Bütün komutlar temiz bir oturumda, repo kökünde ve aynı ortamla çalışır ([offline-signing.md](offline-signing.md),
-"Araç paketi kendini doğrular"). `T` törenin çalışma klasörüdür (şifreli diskte); `U` USB'dir.
+"Araç paketi kendini doğrular"). `T` törenin çalışma klasörüdür (şifreli diskte); `U` bağlı makineye açık dosyaları
+taşıyan **aktarım** USB'sidir (A ve B'nin kişisel USB'leri `UA` ve `UB`'den ayrı).
 
 ```sh
 cd "$R"
@@ -68,22 +75,25 @@ git rev-parse HEAD              # 0. bölümdeki commit
 
 ### 2.1 A ve B (age)
 
+Adımlar ve sırası (oluşturma → kopyalama → doğrulama → silme), ikinci kişinin koşulları ve silmenin ön koşulları:
+[b-anahtar-emanetcisi.md](b-anahtar-emanetcisi.md). Komutlar yalnız o belgededir (0a oturum başlangıcı, 0b yol kapısı
+ve 1–4. adımlar); her biri onay satırı yazmadan sonraki adıma geçilmez. `OLUŞTURMA TAMAM` görüldükten sonra `recipients_sha256`:
+
 ```sh
-age-keygen -o "$T/A.key"        # sahip
-age-keygen -o "$T/B.key"        # ikinci kişi
-age-keygen -y "$T/A.key" >  "$T/recipients.txt"
-age-keygen -y "$T/B.key" >> "$T/recipients.txt"
 E node -e 'console.log(require("./tools/backup/encrypt.cjs").recipientsSha256(process.argv[1]))' "$T/recipients.txt"
 ```
-
-- [ ] `A.key` kâğıda basıldı ve parolalı USB'ye yazıldı; sahipte.
-- [ ] `B.key` kâğıda basıldı ve parolalı USB'ye yazıldı; ikinci kişide.
 
 | Alan | Değer |
 |---|---|
 | A açık anahtarı (`age1…`) | |
 | B açık anahtarı (`age1…`) | |
 | `recipients_sha256` | |
+
+- [ ] `A.key` kâğıda yazıldı ve parolalı USB'ye yazıldı; ikisi de doğrulandı ve USB'deki A ile çözme denemesi geçti; sahipte.
+- [ ] `B.key` kâğıda yazıldı ve parolalı USB'ye yazıldı; ikisi de doğrulandı ve USB'deki B ile çözme denemesi geçti; ikinci kişide.
+- [ ] Yalnız yukarıdaki iki kutu da işaretliyse: [b-anahtar-emanetcisi.md](b-anahtar-emanetcisi.md) bölüm 4'teki kapı
+      `SİLME KAPISI AÇIK` yazdı ve imza makinesindeki geçici `A.key`, `B.key`, `deneme.age` o komutla silindi
+      (`recipients.txt` kalır). Başka bir silme komutu kullanılmaz; kapı açılmazsa hiçbir şey silinmez ve tören durur.
 
 ### 2.2 K9 (imza anahtarı)
 
@@ -138,8 +148,9 @@ console.log("araç paketi: "+ts.sha256+" ("+ts.entries+" girdi)\nçapa hash: "+h
 
 ### 2.4 Bağlı makineye yalnız açık dosyalar
 
-USB'ye **yalnız** şu üç dosya kopyalanır: `recipients.txt`, `anchor.json`, `config-fragment.json`. `A.key`, `B.key`,
-`k9.key.pem` ve parolalar USB'ye ya da bağlı makineye gitmez.
+Aktarım USB'sine (`$U`; A ve B'nin kişisel USB'lerinden ayrı) **yalnız** şu üç dosya kopyalanır: `recipients.txt`,
+`anchor.json`, `config-fragment.json`. `A.key`, `B.key`, `k9.key.pem` ve parolalar aktarım USB'sine ya da bağlı makineye
+gitmez.
 
 ```sh
 cp "$T/recipients.txt" "$T/anchor.json" "$T/config-fragment.json" "$U/"
