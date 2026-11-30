@@ -106,7 +106,7 @@ test('B4 worker rolü',async t=>{
       // Workers çalışma ortamı (workerd, Miniflare) içinden aynı akış.
       if(!process.env.NAKGO_MINIFLARE){t2.diagnostic('NAKGO_MINIFLARE yok: workerd adımı atlandı');return;}
       const {Miniflare}=await import(pathToFileURL(process.env.NAKGO_MINIFLARE).href);
-      const mf=new Miniflare({modules:true,scriptPath:path.join(ROOT,'server/worker.mjs'),modulesRoot:ROOT,compatibilityDate:'2026-01-01',
+      const mf=new Miniflare({modules:true,scriptPath:path.join(ROOT,'server/worker.mjs'),modulesRoot:ROOT,compatibilityDate:'2026-01-01',cf:false,
         bindings:{WORKER_DB_URL:pg.base,WORKER_DB_TOKEN:W,LOG_LEVEL:'warn'}});
       try{
         r=await mf.dispatchFetch('http://w/health/db');assert.equal(r.status,200);assert.equal((await r.json()).db.v1_enabled,true);
