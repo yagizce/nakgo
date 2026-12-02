@@ -3,110 +3,80 @@
 /* ----- Renk ve tema değişkenleri (açık/koyu tema) ----- */
 
 :root {
-  --bg:#f8fafa;
-  --card:#fff;
-  --ink:#0b1f1d;
-  --mute:#5b6b69;
-  --line:#e4ebea;
-  /* Göz yormaması için turkuaz doygunluğu azaltıldı (Kasım 2026); geçiş korunur. */
-  --brand:#66ccbe;
-  --brand-start:#49aba0;
-  --brand-end:#97d8ce;
-  --brand-strong:#4fbfb0;
-  --brand-highlight:#85d6cb;
-  --brand-soft:#e8f8f5;
-  --brand-ink:#0a6a60;
-  --on-brand:#062b27;
-  --on-gradient-brand:#062b27;
-  --accent:#66ccbe;
-  --accent-start:#49aba0;
-  --accent-end:#97d8ce;
-  --accent-dark:#4fbfb0;
-  --accent-highlight:#85d6cb;
-  --on-accent:#062b27;
-  --accent-ink:#0a6a60;
+  --bg:#edf6f7;
+  --bg-top:#d8edf0;
+  --card:#fcffff;
+  --ink:#12313a;
+  --mute:#4c626a;
+  --line:#c7dde1;
+  --brand:#0a5d67;
+  --brand-start:#022831;
+  --brand-end:#116b74;
+  --brand-strong:#187881;
+  --brand-highlight:#52cdd4;
+  --brand-soft:#d8edf0;
+  --brand-ink:#075965;
+  --on-gradient-brand:#effcfd;
+  --on-brand:var(--on-gradient-brand);
+  --accent:#56cfd6;
+  --accent-start:#35b1bc;
+  --accent-end:#8de7e7;
+  --accent-dark:#187881;
+  --accent-highlight:#b4eeef;
+  --on-accent:#042a32;
+  --accent-ink:#0b606a;
   --ok:#1f7a4d;
   --bad:#c0392b;
-  --tag-bg:#eef3f2;
-  --tag-ink:#0a6a60;
-  /* Turkuaz yüzeylerde metin koyudur. Tıklanan yüzeyler yumuşak geçişlidir, üst çubuk düzdür; kontrast testleri her durağa karşı ölçer. */
+  --tag-bg:#e5f2f4;
+  --tag-ink:#075965;
   --brand-fill:var(--brand);
-  --gradient-brand:linear-gradient(120deg,var(--brand-start),var(--brand-end));
-  --gradient-brand-soft:linear-gradient(var(--brand-soft),var(--brand-soft));
-  --gradient-accent:linear-gradient(120deg,var(--accent-start),var(--accent-end));
+  --gradient-brand:linear-gradient(120deg,var(--brand-start) 0%,var(--brand) 55%,var(--brand-end) 100%);
+  --gradient-brand-soft:linear-gradient(100deg,var(--tag-bg) 0%,var(--brand-soft) 45%,color-mix(in srgb,var(--brand) 20%,var(--card)) 100%);
+  --gradient-accent:linear-gradient(120deg,var(--accent-start) 10%,var(--accent) 60%,var(--accent-end) 100%);
   --app-gradient:var(--gradient-brand);
-  /* Yükleri keşfet kartı: açık modda üst çubuktan bir ton açık turkuaz. */
-  --hero-bg:color-mix(in srgb,var(--brand) 38%,#fff);
-  --hero-field:var(--card);
+  --screen-gradient:linear-gradient(165deg,var(--bg-top),var(--bg) 54%);
+  --panel-gradient:linear-gradient(155deg,var(--card),var(--tag-bg));
   --accent-soft:var(--accent-highlight);
   --brand-overlay:color-mix(in srgb,var(--card) 8%,transparent);
   --brand-edge:color-mix(in srgb,var(--on-brand) 24%,transparent);
-  --on-brand-bad:#4b1812;
+  --on-brand-bad:#ffe4df;
   --shadow:0 1px 2px rgba(18,57,95,.06),0 4px 14px rgba(18,57,95,.06);
   box-sizing:border-box;
 }
 
 @media (prefers-color-scheme:dark) {
   :root:not([data-theme="light"]) {
-    --bg:#152123;
-    --card:#203034;
-    --ink:#edf4f3;
-    --mute:#a7b6b7;
-    --line:#304044;
-    --brand:#66ccbe;
-    --brand-start:#2fae9f;
-    --brand-end:#6fcfc3;
-    --brand-strong:#4fbfb0;
-    --brand-highlight:#85d6cb;
-    --brand-soft:#2d4646;
-    --brand-ink:#7ee8da;
-    --on-brand:#062b27;
-    --on-brand-bad:#4b1812;
-    --brand-fill:var(--brand);
-    --accent:#66ccbe;
-    --accent-start:#2fae9f;
-    --accent-end:#6fcfc3;
-    --accent-dark:#4fbfb0;
-    --accent-highlight:#85d6cb;
-    --accent-ink:#7ee8da;
+    --bg:#0a2028;
+    --bg-top:#06323c;
+    --card:#12323b;
+    --ink:#edf8fa;
+    --mute:#aec8cd;
+    --line:#28505a;
+    --brand-soft:#163e48;
+    --brand-ink:#8de7e7;
+    --accent-ink:#9debed;
     --ok:#71b791;
     --bad:#e8998d;
-    --tag-bg:#253638;
-    --tag-ink:#a1cbc6;
-    --hero-bg:color-mix(in srgb,var(--brand) 85%,#152123);
-    --hero-field:#1b2a2d;
+    --tag-bg:#183942;
+    --tag-ink:#b4e4e7;
     --shadow:0 6px 20px rgba(0,0,0,.14);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg:#152123;
-  --card:#203034;
-  --ink:#edf4f3;
-  --mute:#a7b6b7;
-  --line:#304044;
-  --brand:#66ccbe;
-  --brand-start:#2fae9f;
-  --brand-end:#6fcfc3;
-  --brand-strong:#4fbfb0;
-  --brand-highlight:#85d6cb;
-  --brand-soft:#2d4646;
-  --brand-ink:#7ee8da;
-  --on-brand:#062b27;
-  --on-brand-bad:#4b1812;
-  --brand-fill:var(--brand);
-  --accent:#66ccbe;
-  --accent-start:#2fae9f;
-  --accent-end:#6fcfc3;
-  --accent-dark:#4fbfb0;
-  --accent-highlight:#85d6cb;
-  --accent-ink:#7ee8da;
+  --bg:#0a2028;
+  --bg-top:#06323c;
+  --card:#12323b;
+  --ink:#edf8fa;
+  --mute:#aec8cd;
+  --line:#28505a;
+  --brand-soft:#163e48;
+  --brand-ink:#8de7e7;
+  --accent-ink:#9debed;
   --ok:#71b791;
   --bad:#e8998d;
-  --tag-bg:#253638;
-  --tag-ink:#a1cbc6;
-  --hero-bg:color-mix(in srgb,var(--brand) 85%,#152123);
-  --hero-field:#1b2a2d;
+  --tag-bg:#183942;
+  --tag-ink:#b4e4e7;
   --shadow:0 6px 20px rgba(0,0,0,.14);
 }
 

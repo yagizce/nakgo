@@ -5,13 +5,13 @@
 .profile-cover b { display:block; font-size:20px; line-height:1.4; }
 .profile-eyebrow { display:block; color:var(--on-brand); font-size:9px; letter-spacing:1.2px; margin-bottom:4px; }
 .profile-caption { color:var(--on-brand); font-size:11px; margin-top:3px; }
-.profile-stats { gap:0; margin:12px 0; border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); box-shadow:none; }
+.profile-stats { gap:0; margin:12px 0; border:1px solid var(--line); border-radius:16px; background:var(--panel-gradient); color:var(--ink); box-shadow:none; }
 .profile-stats>div { border:0; border-radius:0; padding:12px 8px; text-align:center; background:transparent; box-shadow:none; }
 .profile-stats>div+div { border-left:1px solid var(--line); }
 .profile-stats b { font-size:22px; color:var(--brand-ink); }
 .profile-stats span { font-size:10px; }
 .profile-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:24px; }
-.profile-tool { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; padding:13px 10px; border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); text-align:left; cursor:pointer; }
+.profile-tool { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; padding:13px 10px; border:1px solid var(--line); border-radius:16px; background:var(--panel-gradient); color:var(--ink); text-align:left; cursor:pointer; }
 .profile-tool-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:var(--tag-bg); color:var(--brand-ink); margin-bottom:3px; }
 .profile-tool b { font-size:12px; overflow-wrap:anywhere; }
 .profile-tool small { font-size:10px; color:var(--mute); }
@@ -45,7 +45,7 @@
 .account-actions .chip { width:100%; margin:0; text-align:center; white-space:normal; }
 .profile-info #account-status:empty { display:none; }
 
-/* Auth-only surface: white paper over turquoise, independent of demo profile. */
+/* Auth-only surface: app theme surfaces over turquoise, independent of demo profile. */
 .sheet>div:has(.auth-screen) {
   max-width:480px;
   height:100%;
@@ -58,12 +58,12 @@
 }
 .sheet>div:has(.auth-screen)::before { display:none; }
 .auth-screen {
-  --auth-paper:#fff;
-  --auth-ink:#183034;
-  --auth-mute:#526a6e;
-  --auth-field:#f0f6f5;
-  --auth-line:#c5d8d4;
-  --auth-focus:#176a64;
+  --auth-paper:var(--card);
+  --auth-ink:var(--ink);
+  --auth-mute:var(--mute);
+  --auth-field:var(--bg);
+  --auth-line:var(--line);
+  --auth-focus:var(--brand-ink);
   min-height:100%;
   display:flex;
   flex-direction:column;
@@ -73,7 +73,7 @@
   position:relative;
   flex:none;
   padding:calc(6px + env(safe-area-inset-top,0px)) 26px 12px;
-  background:var(--auth-paper);
+  background:var(--panel-gradient);
   border-radius:0 0 50% 50% / 0 0 18px 18px;
 }
 .auth-screen:has(#account-forgot) { height:100%; }
@@ -91,8 +91,8 @@
 .auth-paper input,.auth-paper select { background-color:var(--auth-field); color:var(--auth-ink); border-color:var(--auth-line); min-height:48px; }
 .auth-paper input:focus,.auth-paper select:focus { border-color:var(--auth-focus); box-shadow:0 0 0 1px var(--auth-focus),0 0 0 4px #176a641a; }
 .auth-paper button:focus-visible { outline-color:var(--auth-focus); }
-.auth-paper #account-submit { background:var(--auth-ink); color:var(--auth-paper); min-height:50px; margin-top:16px; box-shadow:none; }
-.auth-paper #account-submit:disabled { background:var(--auth-mute); cursor:wait; }
+.auth-paper #account-submit { background:var(--gradient-brand); color:var(--on-gradient-brand); min-height:50px; margin-top:16px; box-shadow:none; }
+.auth-paper #account-submit:disabled { background:var(--auth-field); color:var(--auth-mute); cursor:wait; }
 .auth-paper #account-feedback { color:var(--auth-ink); line-height:1.6; overflow-wrap:anywhere; }
 .auth-paper #account-feedback:empty { display:none; }
 .auth-paper #account-feedback:not(:empty) { margin-top:14px; padding:10px 12px; background:var(--auth-field); border-radius:10px; }
