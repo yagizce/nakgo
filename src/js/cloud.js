@@ -226,6 +226,11 @@ const nakgoAuth = (() => {
         state.profile = null; state.checked=true; changed();
         // Password recovery needs a verified identity, not a successful profile query.
         if (state.recovery) { state.error=''; changed(); return; }
+        const welcome = document.getElementById?.('onb');
+        if (welcome?.classList.contains('ob-welcome')) {
+            welcome.style.display = 'none';
+            try { localStorage.setItem('yy-onb', '1'); } catch (e) { }
+        }
         let result = await client.from('profiles').select('id,display_name,account_type,city,about,phone').eq('id',user.id).maybeSingle();
         if (result.error) throw result.error;
         if (!result.data) {

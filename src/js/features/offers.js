@@ -21,6 +21,7 @@ function bell() {
     const n = notifs().filter(x => nakgoMarket.active() ? x.fresh : !seen.has(x.k)).length;
     b.textContent = n > 9 ? "9+" : n;
     b.style.display = n ? "grid" : "none";
+    $("#bell").ariaLabel = n ? `Bildirimler (${n} okunmamış)` : "Bildirimler";
 }
 
 function openBell() {
