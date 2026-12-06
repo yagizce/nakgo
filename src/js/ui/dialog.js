@@ -26,10 +26,15 @@ function initDialogAccessibility() {
     try {
         const sheet=$("#sheet"),body=$("#sheetBody");
         const background=[$('#main'),$('#nav'),document.querySelector('header'),$('#onb')];
-        let previousFocus=null,wasOpen=false;
+        let previousFocus=null,previousCard=null,wasOpen=false;
         const syncFocus=()=>{
             const open=sheet.classList.contains('open');
-            if(open&&!wasOpen)previousFocus=document.activeElement;
+            if(open&&!wasOpen){
+                previousFocus=document.activeElement;
+                // Kartlar yeniden çizilince eski öğe kopar; aynı ilanın yeni kartına dönebilmek için anahtarı tut.
+                const card=previousFocus?.closest?.('[data-id],[data-tid]');
+                previousCard=card?(card.dataset.id!==undefined?`[data-id="${CSS.escape(card.dataset.id)}"]`:`[data-tid="${CSS.escape(card.dataset.tid)}"]`)+(previousFocus.classList.contains('fav')?' .fav':' .card-open'):null;
+            }
             background.forEach(element=>{if(element)element.inert=open;});
             if(open) {
                 body.setAttribute('aria-label',body.querySelector('.detail-top>b,.detail-top>span,h2')?.textContent||'NakGo penceresi');
@@ -38,7 +43,8 @@ function initDialogAccessibility() {
                 if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus();
             } else if(wasOpen) {
                 const target=previousFocus?.isConnected?previousFocus:
-                    previousFocus?.id?document.getElementById(previousFocus.id):null;
+                    previousFocus?.id?document.getElementById(previousFocus.id):
+                    previousCard?document.querySelector(`#main ${previousCard}`):null;
                 target?.focus({preventScroll:true});
             }
             wasOpen=open;

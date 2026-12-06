@@ -11,7 +11,7 @@ function build() {
   const {slogan} = JSON.parse(read("assets/brand/layout.json"));
   if (typeof slogan !== "string" || /[<>&"]/.test(slogan)) throw new Error("Geçersiz marka sloganı");
   const brand = '<img class="tk" src="icons/icon-192.png" width="50" height="50" alt="" decoding="async">';
-  const logo = '<img class="tk" src="icons/brand-logo.png" width="576" height="538" alt="NakGo" fetchpriority="high">';
+  const logo = '<img class="tk" src="icons/brand-logo-light.png" width="480" height="480" alt="" fetchpriority="high">';
   const css = list(".css").map(f => read(f).trim()).join("\n\n");
   const js = list(".js").map(f => read(f).trim()).join("\n\n");
   if (/<\/script|<!--|<script/i.test(js)) throw new Error("JS içinde </script>, <script veya <!-- geçemez");

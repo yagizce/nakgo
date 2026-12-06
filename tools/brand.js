@@ -60,13 +60,13 @@ function render(w,h,crop,coverage=1,background=null){
  return Buffer.concat([signature,chunk('IHDR',hdr),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 const output=path.join(root,'icons');fs.mkdirSync(output,{recursive:true});
-const fullSource=source;
-source=decode(path.join(root,'assets/brand/logo-mark.png'));
-fs.writeFileSync(path.join(output,'header-logo.png'),render(192,192,layout.mark,.94));
-for(const [name,size,coverage,opaque]of [['icon-192.png',192,.84],['icon-512.png',512,.84],['icon-maskable-512.png',512,.58,true],['apple-touch-icon.png',180,.84,true]])fs.writeFileSync(path.join(output,name),render(size,size,layout.mark,coverage,opaque?[74,217,204]:null));
-source=fullSource;
-const [,,fw,fh]=frame(layout.full),width=576;
-fs.writeFileSync(path.join(output,'brand-logo.png'),render(width,Math.round(width*fh/fw),layout.full));
+// Simgeler beyaz zeminde (logonun özgün zemini); maskable'da logo güvenli merkez alanında kalır.
+const white=[255,255,255];
+for(const [name,size,coverage]of [['icon-192.png',192,.76],['icon-512.png',512,.76],['icon-maskable-512.png',512,.55],['apple-touch-icon.png',180,.76]])fs.writeFileSync(path.join(output,name),render(size,size,layout.mark,coverage,white));
+// Uygulama içi işaret: açık yüzeylerde özgün renkler, koyu yüzeylerde (üst çubuk, açılış, karşılama) açık N.
+fs.writeFileSync(path.join(output,'brand-logo.png'),render(480,480,layout.mark));
+source=decode(path.join(root,'assets/brand/logo-transparent-light.png'));
+fs.writeFileSync(path.join(output,'brand-logo-light.png'),render(480,480,layout.mark));
 const icon=fs.readFileSync(path.join(output,'icon-192.png')).toString('base64');
 fs.writeFileSync(path.join(output,'icon.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><image width="192" height="192" href="data:image/png;base64,'+icon+'"/></svg>\n');
-console.log('NakGo logosu ve simgeleri assets/brand/logo-transparent.png kaynağından üretildi.');
+console.log('NakGo logosu ve simgeleri assets/brand/logo-transparent*.png kaynaklarından üretildi.');

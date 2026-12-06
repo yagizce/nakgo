@@ -268,7 +268,7 @@ nav button {
   border:0;
   background:none;
   color:var(--mute);
-  font:600 11px 'Archivo',sans-serif;
+  font:600 12px 'Archivo',sans-serif;
   cursor:pointer;
 }
 
@@ -373,7 +373,7 @@ nav button.on::before {
   border-radius:99px;
   background:var(--accent);
   color:var(--on-accent);
-  font-size:11px;
+  font-size:12px;
   display:none;
   place-items:center;
   padding:0 4px;
@@ -430,9 +430,7 @@ header>div:nth-child(2) {
 }
 
 header p {
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
+  line-height:1.25;
 }
 
 /* ----- Ortak bileşenler: çip, düğme, kart, etiket, rota çizgisi ----- */
@@ -673,7 +671,7 @@ header p {
   color:var(--on-accent);
   border-radius:99px;
   padding:0 6px;
-  font-size:11px;
+  font-size:12px;
 }
 
 .chip.on .bdg {
@@ -729,7 +727,7 @@ header p {
 }
 
 .hero span {
-  font-size:11.5px;
+  font-size:12px;
   opacity:.8;
 }
 
@@ -916,7 +914,7 @@ header p {
 
 .steps span {
   flex:1;
-  font-size:11px;
+  font-size:12px;
   color:var(--mute);
   text-align:center;
   position:relative;
@@ -958,7 +956,7 @@ header p {
 
 .vb {
   display:inline-block;
-  font-size:11px;
+  font-size:12px;
   font-weight:800;
   color:var(--ok);
   border:1px solid currentColor;
@@ -1046,6 +1044,7 @@ header p {
   font-weight:600;
   font-size:14px;
   cursor:pointer;
+  padding-block:12px;
 }
 
 .faq p {
@@ -1074,7 +1073,7 @@ header p {
 /* ----- Premium ekranı ve öne çıkan ilan ----- */
 
 .pm {
-  font-size:9px;
+  font-size:12px;
   background:var(--gradient-accent);
   color:var(--on-accent);
   border-radius:4px;
@@ -1382,7 +1381,7 @@ header p {
 }
 
 .wk span {
-  font-size:9.5px;
+  font-size:12px;
   color:var(--mute);
   margin-top:4px;
   white-space:nowrap;
@@ -1420,7 +1419,7 @@ header p {
 }
 
 .sg span {
-  font-size:11.5px;
+  font-size:12px;
   color:var(--mute);
 }
 
@@ -2159,7 +2158,7 @@ body.admin-host #main { padding:0; }
 
 @media (max-width:340px) {
   nav button {
-    font-size:10px;
+    font-size:12px;
   }
   .route {
     font-size:16px;
@@ -2197,9 +2196,9 @@ body.admin-host #main { padding:0; }
 /* Mobil ilan arama, kartlar ve yük detayı */
 
 .route-search { margin-bottom:20px; }
-.eyebrow { color:var(--brand-ink); font-size:10px; font-weight:800; letter-spacing:1.4px; }
+.eyebrow { color:var(--brand-ink); font-size:12px; font-weight:800; letter-spacing:1.4px; }
 .route-search h2 { margin:7px 0 16px; font-size:25px; line-height:1.2; letter-spacing:-.8px; }
-.route-fields { display:grid; grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr); gap:6px; align-items:end; }
+.route-fields { display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); gap:6px; align-items:end; }
 .route-fields>div { min-width:0; }
 .route-fields label { margin:0 0 7px; color:var(--ink); }
 .route-fields select { font-size:14px; padding:13px 28px 13px 11px; background-position:right 9px center; text-overflow:ellipsis; }
@@ -2218,7 +2217,7 @@ body.admin-host #main { padding:0; }
 .listing-label { margin-bottom:10px; }
 .capacity-summary { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; margin:13px 0; }
 .capacity-summary .capacity-value { color:var(--brand-ink); font-size:25px; line-height:1.1; overflow-wrap:anywhere; }
-.capacity-summary>span:last-child { color:var(--mute); font-size:11px; font-weight:500; }
+.capacity-summary>span:last-child { color:var(--mute); font-size:12px; font-weight:500; }
 .cargo-line { display:flex; gap:10px; align-items:center; font-size:14px; line-height:1.5; }
 .cargo-line>span { min-width:0; overflow-wrap:anywhere; }
 .cargo-line b { font-weight:600; }
@@ -2277,9 +2276,9 @@ header p { opacity:1; }
 .fuel-shortcut>span:first-child { display:grid; place-items:center; flex:none; width:38px; height:38px; border-radius:12px; background:var(--tag-bg); font-size:21px; }
 .fuel-shortcut>span:nth-child(2) { flex:1; min-width:0; }
 .fuel-shortcut b { display:block; font-size:14px; }
-.fuel-shortcut small { display:block; color:var(--mute); margin-top:3px; font-size:11px; }
+.fuel-shortcut small { display:block; color:var(--mute); margin-top:3px; font-size:12px; }
 .detail-group .fuel-shortcut { margin:14px 0 0; background:var(--bg); }
-.dual-contact { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:10px; }
+.dual-contact { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
 .dual-contact .btn { padding:13px 8px; min-height:50px; font-size:14px; }
 .dual-contact .btn.alt { background:var(--tag-bg); color:var(--brand-ink); box-shadow:none; }
 .fuel-result { background:var(--app-gradient); color:var(--on-brand); border-radius:22px; padding:22px 18px; margin-bottom:16px; }
@@ -2294,11 +2293,11 @@ header p { opacity:1; }
 .fuel-detail>.fuel-result>strong { font-size:28px; margin:4px 0 8px; }
 .fuel-detail .fuel-metrics { padding-top:8px; gap:8px; }
 .fuel-detail .fuel-metrics b { font-size:16px; }
-.fuel-detail .fuel-metrics span { font-size:10px; margin-top:2px; }
+.fuel-detail .fuel-metrics span { font-size:12px; margin-top:2px; }
 .fuel-detail>.fuel-result p { margin-top:8px; }
 @media (max-height:500px) { .fuel-detail .fuel-metrics,.fuel-detail>.fuel-result p { display:none; } .fuel-detail>.fuel-result { padding:8px 12px; } .fuel-detail>.fuel-result>strong { font-size:24px; margin:2px 0 0; } }
 .fuel-detail .unit input { padding-right:70px; }
-.fuel-detail .unit em { font-size:10px; }
+.fuel-detail .unit em { font-size:12px; }
 .job-card { cursor:default; }
 .job-card .meta { gap:8px; flex-wrap:wrap; margin-top:14px; }
 .job-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
@@ -2312,7 +2311,7 @@ header p { opacity:1; }
 .dual-contact .contact-call { font-size:17px; }
 .dual-contact .btn>span { display:flex; align-items:center; justify-content:center; gap:6px; }
 .dual-contact .btn.alt .ui-icon { width:17px; height:17px; }
-.dual-contact .pm { margin:0; font-size:9px; line-height:1.2; }
+.dual-contact .pm { margin:0; font-size:12px; line-height:1.2; }
 
 .contact-unavailable{grid-column:1/-1;margin:0;color:var(--ink);font-size:13px;line-height:1.5}
 .contact-dock button:disabled{opacity:.55;cursor:default}
@@ -2349,7 +2348,7 @@ header p { opacity:1; }
 /* İlan kartı (taslak): yazı stili ve yerleşim. */
 .listing-grid .load { display:flex; flex-direction:column; gap:10px; padding:14px 14px 4px 16px; }
 .listing-grid .card-top { display:flex; align-items:center; gap:8px; color:var(--mute); font:500 12.5px/1.2 'Geist',system-ui,sans-serif; }
-.listing-grid .card-top .tag.ft { border-radius:999px; padding:5px 9px; font:600 11.5px/1 'Geist',system-ui,sans-serif; }
+.listing-grid .card-top .tag.ft { border-radius:999px; padding:5px 9px; font:600 12px/1 'Geist',system-ui,sans-serif; }
 .listing-grid .card-km { margin-left:auto; font:500 12.5px/1 'Geist Mono',ui-monospace,monospace; white-space:nowrap; }
 .listing-grid .card-main { margin:0; }
 .listing-grid .card-route b { font-size:20px; font-weight:650; line-height:1.15; }
@@ -2365,7 +2364,7 @@ header p { opacity:1; }
 .listing-grid .load .fav { margin-left:auto; flex:none; border:0; border-radius:12px; background:transparent; color:var(--mute); font-size:19px; }
 .listing-grid .load .fav.on { background:transparent; color:var(--brand-ink); }
 .listing-grid .card-top { flex-wrap:wrap; }
-.listing-grid .card-top .tag.today { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:5px 9px; background:#ffe7a3; color:#4a3500; font:650 11.5px/1 'Geist',system-ui,sans-serif; }
+.listing-grid .card-top .tag.today { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:5px 9px; background:#ffe7a3; color:#4a3500; font:650 12px/1 'Geist',system-ui,sans-serif; }
 :root[data-theme="dark"] .listing-grid .card-top .tag.today { background:#5a4610; color:#ffe7a3; }
 @media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) .listing-grid .card-top .tag.today { background:#5a4610; color:#ffe7a3; } }
 .load-date-field { display:flex; gap:8px; align-items:center; }
@@ -2391,17 +2390,17 @@ textarea:focus { outline:2px solid var(--brand-ink); outline-offset:2px; }
 .screen-heading { margin:0 0 22px; }
 .screen-heading h2 { font-size:26px; line-height:1.25; letter-spacing:-.8px; margin:6px 0; }
 .screen-heading p { font-size:14px; color:var(--mute); }
-.form-steps { display:flex; list-style:none; gap:6px; margin:16px 0; }
+.form-steps { display:flex; list-style:none; gap:6px; margin:16px 0; padding:0; }
 .form-steps li { flex:1; min-width:0; padding:10px 6px; border-radius:10px; background:var(--card); border:1px solid var(--line); font-size:12px; color:var(--mute); }
 .form-steps li[aria-current=step] { border-color:var(--brand-ink); background:var(--tag-bg); color:var(--tag-ink); font-weight:800; }
 .form-section { padding:4px 16px 20px; border:1px solid var(--line); border-radius:var(--radius); background:var(--card); }
 [hidden] { display:none !important; }
 .form-dock { display:flex; align-items:center; gap:8px; position:absolute; left:0; right:0; bottom:var(--nav-height); background:var(--card); border-top:1px solid var(--line); padding:12px 16px; z-index:2; }
 .form-dock .btn { margin:0; width:auto; min-width:110px; }
-.draft-state { flex:1; font-size:11px; color:var(--mute); }
+.draft-state { flex:1; font-size:12px; color:var(--mute); }
 .profile-panel { background:var(--card); border:1px solid var(--line); padding:14px; border-radius:var(--radius); margin-bottom:12px; }
-.profile-panel summary { cursor:pointer; color:var(--brand-ink); font-weight:700; min-height:28px; }
-.profile-panel[open] summary { margin-bottom:16px; }
+.profile-panel summary { cursor:pointer; color:var(--brand-ink); font-weight:700; margin:-14px; padding:12px 14px; min-height:44px; box-sizing:border-box; }
+.profile-panel[open] summary { margin-bottom:2px; }
 .profile-panel .load { box-shadow:none; }
 .toast { width:max-content; max-width:calc(100% - 32px); white-space:normal; text-align:center; border-radius:16px; }
 .sheet { position:fixed; bottom:var(--keyboard-inset,0px); }
@@ -2441,11 +2440,12 @@ header p { font-family:inherit; font-size:12px; font-weight:500; letter-spacing:
 main { background:var(--screen-gradient); }
 #main[data-screen=post] { padding-bottom:160px; scroll-padding-bottom:160px; }
 nav { background:var(--panel-gradient); flex:none; height:var(--nav-height); padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px)); gap:6px; border-radius:24px 24px 0 0; box-shadow:0 -6px 24px #003e4510; z-index:3; }
-nav button { justify-content:center; border-radius:16px; padding:7px 2px; gap:5px; font-size:10px; }
+nav button { justify-content:center; border-radius:16px; padding:7px 2px; gap:5px; font-size:12px; }
 nav button svg { width:23px; height:23px; }
-nav button.on { background:var(--gradient-brand-soft); color:var(--brand-ink); }
+nav button.on { background:var(--gradient-brand-soft); color:var(--brand-ink); font-weight:800; }
 nav button.on::before { display:none; }
-nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradient-brand); font-weight:700; }
+nav button[data-t=post] { color:var(--brand-ink); font-weight:700; }
+nav button[data-t=post] svg { box-sizing:border-box; width:32px; height:32px; margin-top:-5px; padding:5px; border-radius:11px; background:var(--gradient-brand); color:var(--on-gradient-brand); }
 /* İlan araçları (taslak): sekmelerin altında, kaydırırken üstte kalan hap düğmeler. */
 .list-actions { position:sticky; top:-16px; z-index:2; margin:-8px 0 4px; padding:8px 0; background:var(--bg); box-shadow:-16px 0 0 var(--bg),16px 0 0 var(--bg); }
 .list-controls { display:flex; gap:8px; align-items:center; overflow-x:auto; scrollbar-width:none; }
@@ -2455,7 +2455,7 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 .list-controls .chip, .list-controls .sort-pill { display:flex; align-items:center; gap:7px; min-height:40px; padding:0 13px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--ink); font:550 13.5px/1 'Geist',system-ui,sans-serif; white-space:nowrap; }
 .list-controls .chip.on { background:var(--gradient-brand); color:var(--on-brand); border-color:transparent; }
 .list-controls .sort-pill { position:relative; margin:0; padding:0 0 0 13px; }
-.list-controls .sort-pill select { width:100%; min-width:0; text-overflow:ellipsis; min-height:38px; margin:0; padding:0 30px 0 0; border:0; background-color:transparent; background-position:right 12px center; color:inherit; font:inherit; }
+.list-controls .sort-pill select { width:100%; min-width:0; text-overflow:ellipsis; min-height:44px; margin:0; padding:0 30px 0 0; border:0; background-color:transparent; background-position:right 12px center; color:inherit; font:inherit; }
 .list-controls svg { width:16px; height:16px; flex:none; }
 .list-controls .dock-hint { display:none; }
 .dock-hint { font-size:12px; color:var(--mute); }
@@ -2470,14 +2470,14 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
   padding:16px; border-radius:20px; color:var(--on-brand); position:relative; overflow:hidden; margin-bottom:14px;
 }
 .route-search-heading,.route-fields { position:relative; }
-.route-search .eyebrow { color:var(--on-brand); letter-spacing:1.2px; font-size:9px; }
+.route-search .eyebrow { color:var(--on-brand); letter-spacing:1.2px; font-size:12px; }
 .route-search h2 { font-size:23px; line-height:1.2; margin:6px 0 14px; max-width:none; letter-spacing:-.7px; }
 .route-search h2 em { color:var(--on-brand); font-style:normal; }
 .route-fields { grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); gap:4px; align-items:center; }
 .route-fields>div { background:var(--card); border-radius:15px; padding-top:7px; }
-.route-fields label { color:var(--mute); font-size:11px; margin:0 10px; }
+.route-fields label { color:var(--mute); font-size:12px; margin:0 10px; }
 .route-fields select { background-color:var(--card); color:var(--ink); border:0; min-height:40px; padding:8px 28px 10px 10px; font-size:13px; border-radius:15px; }
-.route-swap { width:30px; height:46px; background:#022831e6; color:#9af2ef; border:1px solid #5d9aa2; }
+.route-swap { width:44px; height:46px; background:#022831e6; color:#9af2ef; border:1px solid #5d9aa2; }
 .seg { padding:4px; border-radius:16px; background:var(--card); border:1px solid var(--line); }
 .seg button { border-radius:12px; }
 .seg button.on { background:var(--brand); color:var(--on-brand); }
@@ -2487,10 +2487,10 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 #main[data-screen=list] .seg button.on { background:var(--gradient-brand); border-color:var(--line); color:var(--on-gradient-brand); font-weight:650; box-shadow:none; }
 #main[data-screen=list] .seg button.on .seg-count { color:inherit; }
 .seg-count { font:500 13px/1 'Geist Mono',ui-monospace,monospace; color:var(--mute); }
-.demo-note { font-size:10px; padding:8px 10px; background:var(--card); border-style:dashed; border-radius:12px; margin-bottom:12px; }
+.demo-note { font-size:12px; padding:8px 10px; background:var(--card); border-style:dashed; border-radius:12px; margin-bottom:12px; }
 .listing-search input { border-radius:16px; }
 .listing-count { font-size:12px; }
-.listing-count>span:last-child { font-size:10px; }
+.listing-count>span:last-child { font-size:12px; }
 .load { background:var(--panel-gradient); border-radius:22px; padding:18px; border-color:var(--line); box-shadow:var(--shadow); }
 .load.feat { border:1px solid var(--line); border-left:4px solid var(--accent); padding-left:15px; }
 .capacity-summary { padding:10px 12px; background:var(--tag-bg); border-radius:14px; margin:14px 0 12px; }
@@ -2503,24 +2503,24 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 .card-main { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:12px; margin:2px 0 16px; align-items:stretch; }
 .card-route { position:relative; display:flex; flex-direction:column; gap:16px; min-width:0; }
 .card-route>div { padding-left:20px; position:relative; min-width:0; }
-.card-route small { display:block; font-size:10px; color:var(--mute); font-weight:500; margin-bottom:2px; }
+.card-route small { display:block; font-size:12px; color:var(--mute); font-weight:500; margin-bottom:2px; }
 .card-route b { display:block; font-size:18px; letter-spacing:-.5px; overflow-wrap:anywhere; line-height:1.2; }
 .card-route>div::before { content:""; position:absolute; top:20px; left:0; width:10px; height:10px; border-radius:50%; border:2px solid var(--brand-ink); background:var(--card); }
 .card-route>div:last-child::before { border-color:var(--accent); background:var(--accent); }
 .card-route i { position:absolute; left:4px; top:31px; bottom:18px; border-left:2px dashed var(--line); }
 .card-main .capacity-summary { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:5px; margin:0; padding:12px 10px; min-width:0; }
-.card-main .capacity-summary>span:first-child { color:var(--mute); font-size:10px; }
+.card-main .capacity-summary>span:first-child { color:var(--mute); font-size:12px; }
 .card-main .capacity-value { font-size:24px; line-height:1.2; letter-spacing:-.8px; }
 .card-main .capacity-value small { font-size:14px; letter-spacing:0; }
 .card-main.contact-card { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
 .card-contact { display:flex; flex-direction:column; justify-content:center; gap:6px; background:var(--tag-bg); color:var(--brand-ink); border-radius:14px; padding:12px; min-width:0; }
-.card-contact span { font-size:10px; color:var(--mute); }
+.card-contact span { font-size:12px; color:var(--mute); }
 .card-contact b { font-size:14px; line-height:1.4; }
 .cargo-line { font-size:13px; gap:9px; }
 .cargo-line>span:not(.cargo-icon):not(.cargo-ton) { flex:1; }
 .cargo-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:var(--tag-bg); color:var(--brand-ink); flex:none; }
 .cargo-icon svg { width:21px; height:21px; }
-.cargo-ton { color:var(--brand-ink); font-size:11px; flex:none; white-space:nowrap; }
+.cargo-ton { color:var(--brand-ink); font-size:12px; flex:none; white-space:nowrap; }
 .cargo-ton b { font-weight:800; font-size:20px; }
 .cargo-line .th { width:34px; height:34px; flex:none; border-radius:11px; }
 .route i { border-color:var(--brand-ink); opacity:.9; }
@@ -2542,10 +2542,10 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 .screen-heading { padding:20px; background:var(--app-gradient); color:var(--on-brand); border-radius:24px; margin-bottom:18px; }
 .screen-heading h2 { margin:0 0 6px; }
 .screen-heading p { color:var(--on-brand); font-size:12px; }
-.form-steps li { border-radius:13px; font-size:11px; padding:10px 6px; }
-.form-dock .btn { min-width:100px; max-width:150px; flex:1; }
+.form-steps li { border-radius:13px; font-size:12px; padding:10px 6px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.form-dock .btn { min-width:100px; flex:0 1 auto; white-space:nowrap; padding-inline:16px; }
 .form-dock .chip { border-radius:14px; }
-.draft-state { max-width:110px; }
+.draft-state { min-width:0; font-size:12px; line-height:1.3; }
 .form-section { border-radius:22px; }
 .form-section,.form-dock,.profile-panel,.detail-group,.nt { background:var(--panel-gradient); }
 .sheet>div,.onb { background:var(--screen-gradient); }
@@ -2570,6 +2570,18 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 .ob-welcome-actions #ob-auth-status { color:#d4f4f4; text-align:center; font-size:12px; }
 #app:has(.ob-welcome) #sheet.open:has(.auth-screen) { z-index:31; }
 .splash { background:var(--app-gradient); }
+.splash .tile { width:min(168px,calc(100vw - 96px)); }
+.splash-name { color:#effcfd; font-size:44px; line-height:1; letter-spacing:-.04em; animation:rise .55s .35s both; }
+.splash-name span { color:#39dde5; }
+.splash-name+p { margin-top:4px; }
+/* Logo: açık yüzeyde özgün renkli işaret, koyu temada açık N'li işaret (koyu zeminli yerler doğrudan açık sürümü kullanır). */
+.logo-on-dark { display:none; }
+:root[data-theme="dark"] .logo-on-light { display:none; }
+:root[data-theme="dark"] .logo-on-dark { display:inline; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) .logo-on-light { display:none; }
+  :root:not([data-theme="light"]) .logo-on-dark { display:inline; }
+}
 .toast { bottom:calc(var(--nav-height) + 80px); }
 #app[data-keyboard=true] { --nav-height:0px; }
 #app[data-keyboard=true] nav { display:none; }
@@ -2631,36 +2643,44 @@ nav button[data-t=post] { background:var(--gradient-brand); color:var(--on-gradi
 .u-o55 { opacity:.55 !important; }
 i.is-empty[data-h] { background:var(--line) !important; }
 
+/* Dokunma hedefleri: kullanıcı ekranlarındaki düğme, çip ve seçimler en az 44 px yüksekliktedir (yönetim paneli hariç). */
+#app :is(.chip,.seg button,select):not(.adm *) { min-height:44px; }
+
+/* İlan kartı: kartın tamamı tek açma düğmesiyle kaplanır; Kaydet düğmesi onun üstünde ayrı kalır (iç içe etkileşim yok). */
+.load { position:relative; }
+.card-open { position:absolute; inset:0; z-index:0; margin:0; padding:0; border:0; border-radius:inherit; background:none; cursor:pointer; }
+.load :is(.fav,time) { position:relative; z-index:1; }
+
 /* Profil kimliği, günlük araçlar ve iletişim */
 .profile-cover { display:flex; gap:14px; align-items:center; padding:20px 18px; border-radius:22px; background:var(--app-gradient); color:var(--on-brand); }
 .profile-cover>div { min-width:0; overflow-wrap:anywhere; }
 .profile-cover .avatar { background:var(--accent); color:var(--on-accent); box-shadow:0 4px 14px #00262d30; }
 .profile-cover b { display:block; font-size:20px; line-height:1.4; }
-.profile-eyebrow { display:block; color:var(--on-brand); font-size:9px; letter-spacing:1.2px; margin-bottom:4px; }
-.profile-caption { color:var(--on-brand); font-size:11px; margin-top:3px; }
+.profile-eyebrow { display:block; color:var(--on-brand); font-size:12px; letter-spacing:1.2px; margin-bottom:4px; }
+.profile-caption { color:var(--on-brand); font-size:12px; margin-top:3px; }
 .profile-stats { gap:0; margin:12px 0; border:1px solid var(--line); border-radius:16px; background:var(--panel-gradient); color:var(--ink); box-shadow:none; }
 .profile-stats>div { border:0; border-radius:0; padding:12px 8px; text-align:center; background:transparent; box-shadow:none; }
 .profile-stats>div+div { border-left:1px solid var(--line); }
 .profile-stats b { font-size:22px; color:var(--brand-ink); }
-.profile-stats span { font-size:10px; }
+.profile-stats span { font-size:12px; }
 .profile-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:24px; }
 .profile-tool { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; padding:13px 10px; border:1px solid var(--line); border-radius:16px; background:var(--panel-gradient); color:var(--ink); text-align:left; cursor:pointer; }
 .profile-tool-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:var(--tag-bg); color:var(--brand-ink); margin-bottom:3px; }
 .profile-tool b { font-size:12px; overflow-wrap:anywhere; }
-.profile-tool small { font-size:10px; color:var(--mute); }
+.profile-tool small { font-size:12px; color:var(--mute); }
 .profile-tool.road-tool { grid-column:1/-1; flex-direction:row; align-items:center; gap:12px; padding:16px; background:var(--app-gradient); color:var(--on-brand); border-color:transparent; }
 .road-tool .profile-tool-icon { background:var(--brand-overlay); color:var(--on-brand); width:44px; height:44px; margin:0; }
 .road-tool .profile-tool-copy { flex:1; min-width:0; }
 .road-tool b { display:block; font-size:16px; }
-.road-tool small { display:block; color:var(--on-brand); margin-top:3px; font-size:11px; }
+.road-tool small { display:block; color:var(--on-brand); margin-top:3px; font-size:12px; }
 .profile-tool.wide-tool { grid-column:1/-1; flex-direction:row; align-items:center; gap:12px; padding:14px 16px; }
 .wide-tool .profile-tool-icon { width:44px; height:44px; margin:0; flex:none; }
 .wide-tool .profile-tool-copy { flex:1; min-width:0; }
 .wide-tool b { display:block; font-size:15px; }
-.wide-tool small { display:block; margin-top:3px; font-size:11.5px; line-height:1.35; }
+.wide-tool small { display:block; margin-top:3px; font-size:12px; line-height:1.35; }
 .wide-tool>svg:last-child { flex:none; color:var(--mute); }
 .profile-tool.road-tool { min-height:76px; box-sizing:border-box; border:0; background-origin:border-box; }
-.road-tool b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.road-tool b { overflow-wrap:anywhere; line-height:1.25; }
 .road-tool>svg:last-child { flex:none; }
 .profile-tool.fuel-tool { background:var(--gradient-accent); color:var(--on-accent); }
 .fuel-tool .profile-tool-icon { background:color-mix(in srgb,var(--on-accent) 12%,transparent); color:var(--on-accent); }
@@ -2715,7 +2735,7 @@ i.is-empty[data-h] { background:var(--line) !important; }
 .auth-brand { display:flex; align-items:center; gap:9px; min-width:0; }
 .auth-brand img { width:40px; height:40px; object-fit:contain; }
 .auth-brand>span { font-size:25px; font-weight:800; letter-spacing:-.5px; line-height:1.15; text-align:left; }
-.auth-brand small { display:block; margin-top:4px; font-size:10px; line-height:1.4; font-weight:500; letter-spacing:.15px; color:var(--auth-mute); }
+.auth-brand small { display:block; margin-top:4px; font-size:12px; line-height:1.4; font-weight:500; letter-spacing:.15px; color:var(--auth-mute); }
 .auth-close { position:absolute; right:0; top:0; display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--auth-line); border-radius:50%; background:var(--auth-paper); color:var(--auth-ink); cursor:pointer; }
 .auth-close svg { width:20px; height:20px; }
 .auth-paper h2 { margin:6px 0 6px; font-size:28px; letter-spacing:-1px; line-height:1.15; text-align:center; }
@@ -2731,17 +2751,17 @@ i.is-empty[data-h] { background:var(--line) !important; }
 .auth-paper #account-feedback:not(:empty) { margin-top:14px; padding:10px 12px; background:var(--auth-field); border-radius:10px; }
 .auth-forgot { display:block; align-self:center; margin:4px 0 0; padding:10px 0; min-height:44px; border:0; background:transparent; color:var(--auth-focus); font:600 12px 'Archivo',sans-serif; cursor:pointer; }
 .auth-bottom { flex:1; padding:23px 26px calc(24px + env(safe-area-inset-bottom,0px)); color:var(--on-gradient-brand); display:flex; flex-direction:column; justify-content:center; }
-.auth-divider { display:flex; align-items:center; gap:16px; font-size:11px; margin:0 0 18px; }
+.auth-divider { display:flex; align-items:center; gap:16px; font-size:12px; margin:0 0 18px; }
 .auth-divider::before,.auth-divider::after { content:''; height:1px; flex:1; background:color-mix(in srgb,var(--on-gradient-brand) 25%,transparent); }
 .auth-methods { display:grid; gap:10px; }
 .auth-provider { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:11px 14px; border:1px solid #ffffff80; border-radius:14px; background:var(--auth-paper); color:var(--auth-ink); font:600 13px 'Archivo',sans-serif; text-align:left; opacity:1; cursor:not-allowed; }
 .auth-provider:not(:disabled) { cursor:pointer; }
 .auth-provider svg,.auth-provider-symbol { width:20px; height:20px; flex:none; text-align:center; font-size:20px; line-height:20px; font-weight:700; }
-.auth-provider small { margin-left:auto; color:var(--auth-mute); font-size:10px; font-weight:500; }
+.auth-provider small { margin-left:auto; color:var(--auth-mute); font-size:12px; font-weight:500; }
 .auth-switch-copy { text-align:center; font-size:12px; margin-top:23px; }
 .auth-switch { margin-top:10px; min-height:50px; box-shadow:none; }
 .auth-bottom button:focus-visible { outline-color:var(--on-gradient-brand); }
-.auth-preview-note { text-align:center; font-size:10px; line-height:1.7; margin-top:18px; }
+.auth-preview-note { text-align:center; font-size:12px; line-height:1.7; margin-top:18px; }
 @media (max-width:370px) {
   .auth-paper { padding-inline:22px; }
   .auth-bottom { padding-inline:22px; }
@@ -2776,20 +2796,20 @@ i.is-empty[data-h] { background:var(--line) !important; }
 .road-controls button:disabled { color:var(--mute); cursor:default; }
 .road-attribution { position:absolute; bottom:0; right:0; max-width:100%; padding:4px 7px; background:color-mix(in srgb,var(--card) 94%,transparent); color:var(--ink); font-size:9px; line-height:1.4; }
 .road-attribution a { color:var(--brand-ink); text-decoration:underline; }
-.road-status { position:absolute; bottom:32px; left:12px; right:74px; border-radius:12px; background:var(--card); color:var(--ink); font-size:11px; line-height:1.5; padding:10px; box-shadow:0 2px 10px #163a3920; }
+.road-status { position:absolute; bottom:32px; left:12px; right:74px; border-radius:12px; background:var(--card); color:var(--ink); font-size:12px; line-height:1.5; padding:10px; box-shadow:0 2px 10px #163a3920; }
 .road-status:has(span:empty) { display:none; }
 .road-status .chip { margin-top:6px; min-height:44px; }
 .road-status button[hidden] { display:none; }
 .road-pin { position:absolute; transform:translate(-50%,calc(-100% + 11px)); display:flex; flex-direction:column; align-items:center; max-width:130px; }
 .road-pin i { order:2; display:grid; place-items:center; box-sizing:border-box; width:22px; height:22px; background:var(--ink); color:var(--card); border:2px solid var(--card); border-radius:50%; font-size:10px; font-weight:800; font-style:normal; }
 .road-pin.finish i { background:var(--accent); color:var(--on-accent); }
-.road-pin span { padding:4px 7px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font-size:11px; font-weight:600; text-align:center; overflow-wrap:anywhere; margin-bottom:4px; }
+.road-pin span { padding:4px 7px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font-size:12px; font-weight:600; text-align:center; overflow-wrap:anywhere; margin-bottom:4px; }
 .road-close-pins .road-pin.finish { transform:translate(-50%,-11px); }
 .road-close-pins .road-pin.finish i { order:0; }
 .road-close-pins .road-pin.finish span { margin-top:4px; margin-bottom:0; }
-.road-caption { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:10px; font-size:11px; line-height:1.8; color:var(--brand-ink); }
+.road-caption { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:10px; font-size:12px; line-height:1.8; color:var(--brand-ink); }
 .road-caption>span { min-width:0; overflow-wrap:anywhere; }
-.road-caption .chip { flex:none; font-size:11px; min-height:44px; }
+.road-caption .chip { flex:none; font-size:12px; min-height:44px; }
 .road-detail .road-map { flex:1; min-height:180px; border-radius:0; border-left:0; border-right:0; }
 .road-heading { flex:none; padding:12px 16px; background:var(--panel-gradient); }
 .road-heading h2 { color:var(--ink); margin:3px 0 10px; font-size:19px; line-height:1.3; overflow-wrap:anywhere; }
@@ -2798,9 +2818,9 @@ i.is-empty[data-h] { background:var(--line) !important; }
 .road-back { display:flex; gap:4px; align-items:center; background:transparent; border-color:currentColor; color:var(--on-brand); }
 .road-footer { flex:none; padding:12px 12px calc(14px + env(safe-area-inset-bottom)); background:var(--panel-gradient); }
 .road-categories { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
-.road-categories .chip { flex:none; min-height:44px; font-size:11px; padding:9px 10px; }
-.road-footer p { color:var(--mute); font-size:11px; line-height:1.5; margin:6px 4px 0; }
-.road-hint { display:block; color:var(--mute); font-size:10px; margin:8px 4px 0; }
+.road-categories .chip { flex:none; min-height:44px; font-size:12px; padding:9px 10px; }
+.road-footer p { color:var(--mute); font-size:12px; line-height:1.5; margin:6px 4px 0; }
+.road-hint { display:block; color:var(--mute); font-size:12px; margin:8px 4px 0; }
 @media (max-height:580px) {
     .road-heading { padding:8px 12px; }
     .road-heading .eyebrow,.road-hint { display:none; }
@@ -2810,15 +2830,15 @@ i.is-empty[data-h] { background:var(--line) !important; }
     .road-detail .road-map { min-height:100px; }
     .road-controls { flex-direction:row; bottom:30px; }
     .road-controls button+button { border-top:0; border-left:1px solid var(--line); }
-    .road-status { bottom:auto; top:8px; left:8px; right:172px; padding:8px; font-size:10px; }
-    .road-status .chip { padding:8px; font-size:10px; width:100%; }
+    .road-status { bottom:auto; top:8px; left:8px; right:172px; padding:8px; font-size:12px; }
+    .road-status .chip { padding:8px; font-size:12px; width:100%; }
 }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="splash" class="splash" aria-hidden="true"><div class="tile"><img class="tk" src="icons/brand-logo.png" width="576" height="538" alt="NakGo" fetchpriority="high"></div><p>Biz bu işin NakGo'suyuz</p></div>
-  <header><div class="logo"><img class="tk" src="icons/header-road-mark.png" width="50" height="50" alt="" decoding="async"></div><div><h1>Nak<span>Go</span></h1><p id="sub">Biz bu işin NakGo'suyuz</p></div><button class="bell" id="thh" aria-label="Temayı değiştir" title="Temayı değiştir"></button><button class="bell" id="bell" aria-label="Bildirimler"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg><b id="bc" aria-hidden="true"></b></button></header>
+  <div id="splash" class="splash" aria-hidden="true"><div class="tile"><img class="tk" src="icons/brand-logo-light.png" width="480" height="480" alt="" fetchpriority="high"></div><b class="splash-name">Nak<span>Go</span></b><p>Biz bu işin NakGo'suyuz</p></div>
+  <header><div class="logo"><img class="tk" src="icons/brand-logo-light.png" width="50" height="50" alt="" decoding="async"></div><div><h1>Nak<span>Go</span></h1><p id="sub">Biz bu işin NakGo'suyuz</p></div><button class="bell" id="thh" aria-label="Temayı değiştir" title="Temayı değiştir"></button><button class="bell" id="bell" aria-label="Bildirimler"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg><b id="bc" aria-hidden="true"></b></button></header>
   <div id="off" class="off" role="status">İnternet bağlantısı yok. Yerel demo cihazında kullanılabilir; ortak veriler için bağlantı gerekir.</div>
   <main id="main"></main>
   <nav id="nav" aria-label="Ana menü">
@@ -2863,7 +2883,7 @@ const CLOCK_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" 
 const D = [[450, 480, 155, 700, 660, 940, 1130, 790, 740, 1100, 950], [580, 380, 540, 260, 490, 680, 320, 410, 780, 480], [330, 470, 580, 920, 1100, 830, 980, 1350, 850], [620, 520, 850, 1050, 700, 700, 1050, 800], [320, 550, 850, 640, 850, 1250, 480], [340, 640, 330, 700, 1050, 330], [330, 350, 760, 1100, 70], [460, 850, 1000, 340], [500, 720, 420], [340, 810], [1130]];
 
 // İlk açılış tanıtımı: [ekran görüntüsü, başlık, metin, görüntü açıklaması]. Görüntüler icons/onboarding içinde.
-const SL = [["list", "Yük bul, araç bul", "Yük sahipleri ilan verir, taşıyıcılar boş aracını duyurur. Aracın boş kalmasın, yükün beklemesin.", "İlanlar ekranı: rota arama ve Mersin–Ankara yük ilanı"], ["calc", "Giderini önceden planla", "Mesafeyi ve tüketimi gir; mazot ve yol giderini yola çıkmadan gör.", "Mazot ve Gider Hesaplama ekranı: tahmini toplam gider"], ["detail", "İlan sahibine doğrudan ulaş", "İlanlara giriş yapmadan göz at. Aramak veya WhatsApp'tan yazmak için ücretsiz hesap aç.", "İlan detayı: taşıma bilgileri ile Ara ve WhatsApp düğmeleri"]];
+const SL = [["list", "Yük bul, araç bul", "Yük sahipleri ilan verir, taşıyıcılar boş aracını duyurur. Aracın boş kalmasın, yükün beklemesin.", "İlanlar ekranı: rota arama, yük ve boş araç sekmeleri"], ["calc", "Giderini önceden planla", "Mesafeyi ve tüketimi gir; mazot ve yol giderini yola çıkmadan gör.", "Mazot ve Gider Hesaplama ekranı: tahmini toplam gider"], ["detail", "İlan sahibine doğrudan ulaş", "İlanlara giriş yapmadan göz at. Aramak veya WhatsApp'tan yazmak için ücretsiz hesap aç.", "İlan detayı: güzergâh özeti ile Ara ve Mesaj gönder düğmeleri"]];
 
 const PLANS = [{ id: "m", name: "Aylık", price: 299, days: 30 }, { id: "y", name: "Yıllık", price: 3099, days: 365 }];
 
@@ -4294,13 +4314,13 @@ const loadsToday = x => {
 const TODAY_BADGE = `<span class="tag today">${CLOCK_ICON}Bugün yükleniyor</span>`;
 const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span class="tag ft">${label}</span>` : ""}${today ? TODAY_BADGE : ""}<span>${nearTxt(x)}${x.ts ? `<time title="${postedAt(x)}">${ago(x)}</time>` : ""}</span>${km ? `<span class="card-km">${km}</span>` : ""}</div>`;
 
-const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}" role="button" tabindex="0" aria-label="${esc(l.from)} → ${esc(l.to)}, ${esc(l.ton)} ton yük, ilanı aç">
+const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}"><button type="button" class="card-open" aria-label="${esc(l.from)} → ${esc(l.to)}, ${esc(l.ton)} ton yük, ilanı aç"></button>
     ${cardTop(l, isF(l) ? "Öne çıkan" + (isDemoFeature(l) ? " · Örnek" : "") : "", l.km ? esc(l.km) + " km" : "", loadsToday(l))}<div class="card-main contact-card">${cardRoute(l)}<div class="card-contact"><span>${l._remote?"İlan detayları":"Doğrudan görüş"}</span><b>${l._remote?"Yük bilgilerini incele":"Ara veya mesajlaş"}</b></div></div>
     <div class="cargo-line">${imgOk(l.img) ? `<img class="th" src="${l.img}" alt="Yük fotoğrafı">` : ""}<span><b>${esc(l.cargo)}</b>${Array.isArray(l.items) && l.items.length ? " · +" + l.items.length + " kalem" : ""}</span><span class="cargo-ton"><b>${esc(l.ton)}</b> ton</span></div>
     <div class="listing-spec"><span>${TRUCK_ICON}${esc(l.veh)} · ${esc(l.body || "Kasa belirtilmedi")}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Yükleme: </span>${esc(dateLabel(l))}</span>${favBtn(l)}</div>
     </article>`;
 
-const tCard = t => `<article class="load ${isF(t) ? "feat" : ""}" data-tid="${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.from)} → ${esc(t.to)}, ${esc(t.cap)} ton boş araç, ilanı aç">${cardTop(t, isF(t) ? "Öne çıkan" : "", "")}<div class="card-main contact-card">${cardRoute(t)}</div><div class="cargo-line"><span><b>${esc(t.who || nm(t.uid))}</b></span><span class="cargo-ton"><b>${esc(t.cap)}</b> ton boş</span></div><div class="listing-spec"><span>${TRUCK_ICON}${esc(t.veh)} · ${esc(t.body)}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Müsait: </span>${esc(dateLabel(t))}</span>${favBtn(t)}</div></article>`;
+const tCard = t => `<article class="load ${isF(t) ? "feat" : ""}" data-tid="${esc(t.id)}"><button type="button" class="card-open" aria-label="${esc(t.from)} → ${esc(t.to)}, ${esc(t.cap)} ton boş araç, ilanı aç"></button>${cardTop(t, isF(t) ? "Öne çıkan" : "", "")}<div class="card-main contact-card">${cardRoute(t)}</div><div class="cargo-line"><span><b>${esc(t.who || nm(t.uid))}</b></span><span class="cargo-ton"><b>${esc(t.cap)}</b> ton boş</span></div><div class="listing-spec"><span>${TRUCK_ICON}${esc(t.veh)} · ${esc(t.body)}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Müsait: </span>${esc(dateLabel(t))}</span>${favBtn(t)}</div></article>`;
 
 function openFilter() {
     const isT = mode === "truck", B = $("#sheetBody");
@@ -4310,7 +4330,7 @@ function openFilter() {
     B.innerHTML = `<div class="u-flex-jsb-aic"><b class="u-fs19">Filtrele</b><button class="chip" id="fr">Sıfırla</button></div>`
         + grp("veh", "Araç tipi", vehicles) + grp("body", "Kasa tipi", bodies)
         + `<div class="row">${sel("from", "Nereden", cities)}${sel("to", "Nereye", cities)}</div>`
-        + `<div class="row"><div><label>${isT ? "Boş kapasite" : "Yük"}: en az (ton)</label><input data-n="tonMin" type="number" inputmode="decimal" value="${F.tonMin}"></div><div><label>En çok (ton)</label><input data-n="tonMax" type="number" inputmode="decimal" value="${F.tonMax}"></div></div>`
+        + `<div class="row"><div><label for="f-ton-min">${isT ? "Boş kapasite" : "Yük"}: en az (ton)</label><input id="f-ton-min" data-n="tonMin" type="number" inputmode="decimal" value="${esc(F.tonMin)}"></div><div><label for="f-ton-max">En çok (ton)</label><input id="f-ton-max" data-n="tonMax" type="number" inputmode="decimal" value="${esc(F.tonMax)}"></div></div>`
         + grp("date", "Yükleme günü", ["Bugün", "Yarın", "İleri tarih"])
         + `<label>Kayıtlılar</label><div class="chips"><button class="chip ${F.fav ? "on" : ""}" id="ff">♥ Sadece kayıtlı olanlar</button></div><button class="btn u-sticky-b0" id="fs"></button>`;
     const upd = () => {
@@ -4863,12 +4883,12 @@ function openOnb() {
     }
     let i = 0;
     const dots = n => `<div class="dots" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i class="${k === n ? "on" : ""}"></i>`).join("")}</div>`;
-    const top = n => `<div class="ob-top"><div class="ob-brand"><img src="icons/header-road-mark.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
+    const top = n => `<div class="ob-top"><div class="ob-brand"><img class="logo-on-light" src="icons/brand-logo.png" width="32" height="32" alt="" decoding="async"><img class="logo-on-dark" src="icons/brand-logo-light.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
     const draw = () => {
         el.classList.toggle("ob-welcome", i === 0);
         if (i === 0) {
             el.innerHTML = `<span class="sr-only">1 / 3</span><button class="ob-skip" id="ob-skip">Atla</button>
-            <div class="ob-welcome-brand"><img src="icons/header-road-mark.png" width="150" height="96" alt="">
+            <div class="ob-welcome-brand"><img src="icons/brand-logo-light.png" width="150" height="150" alt="">
             <h2 id="ob-title">Nak<span>Go</span></h2><p>Yükünü bul,<br>aracını bul.</p></div>
             <div class="ob-welcome-actions"><button class="btn" id="ob-next">Başla <span aria-hidden="true">→</span></button>
             <button class="chip" id="ob-signin">Giriş yap</button><p id="ob-auth-status" role="status"></p></div>`;
@@ -5102,7 +5122,7 @@ function openAuth(kind='signin') {
     B.dataset.k='auth';
     const entry=kind!=='profile'&&kind!=='change';
     const intro={signin:'Yola kaldığın yerden devam et.',signup:'Yükün de yolun da burada buluşsun.',recover:'E-postandaki bağlantıyı bu tarayıcıda aç.',password:'Şifren güncellendikten sonra tekrar giriş yapacaksın.',profile:'NakGo geliştirme hesabı. Demo kayıtları hesabına aktarılmaz.',change:'Önce mevcut şifreni gir, sonra yeni şifreni iki kez yaz.'};
-    B.innerHTML=`${entry?`<div class="auth-screen"><section class="auth-paper"><div class="auth-topline"><div class="auth-brand"><img src="icons/brand-logo.png" alt="" width="48" height="48"><span>NakGo<small>Biz bu işin NakGo'suyuz</small></span></div><button class="auth-close" id="close" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`:''}
+    B.innerHTML=`${entry?`<div class="auth-screen"><section class="auth-paper"><div class="auth-topline"><div class="auth-brand"><img class="logo-on-light" src="icons/brand-logo.png" alt="" width="48" height="48"><img class="logo-on-dark" src="icons/brand-logo-light.png" alt="" width="48" height="48"><span>NakGo<small>Biz bu işin NakGo'suyuz</small></span></div><button class="auth-close" id="close" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`:''}
         <h2>${titles[kind]}</h2><p class="${entry?'auth-intro':'estimate-note'}">${intro[kind]}</p>
         <form id="account-form">
         ${details?`<label for="account-name">Adın / firma adı</label><input id="account-name" autocomplete="name" required maxlength="60" value="${kind==='profile'?esc(s.profile?.display_name||''):''}">
@@ -5848,7 +5868,7 @@ function initPostWizard(m) {
     const nodes=[...m.children].filter(e=>!e.classList.contains('seg'));
     const groups=[0,1,2].map(i=>{const s=document.createElement('section');s.className='form-section';s.dataset.step=i; m.appendChild(s);return s;});
     let step=0;for(const e of nodes){if(e===start1)step=1;if(e===start2)step=2;groups[step].appendChild(e);}
-    m.insertAdjacentHTML('afterbegin',screenHeading('İlan oluştur',draft?'Taslağına devam ediyorsun.':'Güzergâhı seç, bilgileri ekle ve yayınla.')+demoNotice()+`<ol class="form-steps"><li>1 · Güzergâh</li><li>2 · ${postMode==='load'?'Yük ve taşıma':'Araç'}</li><li>3 · ${postMode==='load'?'Not ve ekler':'Müsaitlik'}</li></ol>`);
+    m.insertAdjacentHTML('afterbegin',screenHeading('İlan oluştur',draft?'Taslağına devam ediyorsun.':'Güzergâhı seç, bilgileri ekle ve yayınla.')+demoNotice()+`<ol class="form-steps"><li>1 · Güzergâh</li><li>2 · ${postMode==='load'?'Yük':'Araç'}</li><li>3 · ${postMode==='load'?'Notlar':'Müsaitlik'}</li></ol>`);
     m.insertAdjacentHTML('beforeend','<div class="form-dock"><button class="chip" id="post-prev">Geri</button><span class="draft-state" role="status">Taslak kaydediliyor…</span><button class="btn" id="post-next">Devam →</button></div>');
     m.querySelector('.form-dock').appendChild($('#go'));
     const show=()=>{groups.forEach((e,i)=>e.hidden=i!==postStep);m.querySelectorAll('.form-steps li').forEach((e,i)=>e.setAttribute('aria-current',i===postStep?'step':'false'));$('#post-prev').hidden=postStep===0;$('#post-next').hidden=postStep===2;$('#go').hidden=postStep!==2;m.scrollTop=0;capturePostDraft();};
@@ -5891,10 +5911,15 @@ function initDialogAccessibility() {
     try {
         const sheet=$("#sheet"),body=$("#sheetBody");
         const background=[$('#main'),$('#nav'),document.querySelector('header'),$('#onb')];
-        let previousFocus=null,wasOpen=false;
+        let previousFocus=null,previousCard=null,wasOpen=false;
         const syncFocus=()=>{
             const open=sheet.classList.contains('open');
-            if(open&&!wasOpen)previousFocus=document.activeElement;
+            if(open&&!wasOpen){
+                previousFocus=document.activeElement;
+                // Kartlar yeniden çizilince eski öğe kopar; aynı ilanın yeni kartına dönebilmek için anahtarı tut.
+                const card=previousFocus?.closest?.('[data-id],[data-tid]');
+                previousCard=card?(card.dataset.id!==undefined?`[data-id="${CSS.escape(card.dataset.id)}"]`:`[data-tid="${CSS.escape(card.dataset.tid)}"]`)+(previousFocus.classList.contains('fav')?' .fav':' .card-open'):null;
+            }
             background.forEach(element=>{if(element)element.inert=open;});
             if(open) {
                 body.setAttribute('aria-label',body.querySelector('.detail-top>b,.detail-top>span,h2')?.textContent||'NakGo penceresi');
@@ -5903,7 +5928,8 @@ function initDialogAccessibility() {
                 if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus();
             } else if(wasOpen) {
                 const target=previousFocus?.isConnected?previousFocus:
-                    previousFocus?.id?document.getElementById(previousFocus.id):null;
+                    previousFocus?.id?document.getElementById(previousFocus.id):
+                    previousCard?document.querySelector(`#main ${previousCard}`):null;
                 target?.focus({preventScroll:true});
             }
             wasOpen=open;
