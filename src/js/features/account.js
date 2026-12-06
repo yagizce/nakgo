@@ -22,6 +22,8 @@ function listBind() {
         save();
         render();
     });
+    const remoteBlocks = $("#listing-owner-blocks");
+    if (remoteBlocks) remoteBlocks.onclick = openListingOwnerBlocks;
     if ($("#inst"))
         $("#inst").onclick = async () => {
             if (!deferredInstall)
@@ -176,7 +178,7 @@ function openProfile(o) {
     const n2 = o.name || "Kullanıcı";
     B.innerHTML = `<div class="u-flex-g14-aic"><div class="avatar">${esc((String(n2)[0] || "?").toUpperCase())}</div><div><b class="u-fs18">${esc(n2)}</b><div class="u-mute-fs14">${act} aktif ilan</div></div></div>${info.city || info.about || info.displayName ? `<section class="detail-group"><h2>Hakkında</h2>${info.displayName ? `<p>${esc(info.displayName)}</p>` : ""}${info.city ? `<p>${esc(info.city)}</p>` : ""}${info.about ? `<p class="detail-note">${esc(info.about)}</p>` : ""}</section>` : ""}<div class="chips u-mt14">${o.uid && o.uid !== me ? `<button class="chip" id="pr">Şikayet et</button><button class="chip" id="pb2">Engelle</button>` : ""}</div><button class="btn alt" id="close">Kapat</button>`;
     if ($("#pr"))
-        $("#pr").onclick = () => openReport("u", o.uid);
+        $("#pr").onclick = () => openReport("u", o.uid, o.listingId);
     if ($("#pb2"))
         $("#pb2").onclick = () => blockUser(o.uid);
     $("#close").onclick = closeSheet;
@@ -259,12 +261,39 @@ function setCar(patch) {
 // ===== Güven ve destek =====
 // Şikayet, engelleme, yardım ve sık sorulan sorular.
 
-function openReport(kind, id) {
-    if(nakgoMarket.locked())return nakgoMarket.pending();
+// Gerçek hesapta şikâyet sunucuya gider (ilan ya da ilanın sahibi); demo modunda yalnız bu cihazda kalır.
+const REPORT_CODES = { "Sahte ilan": "fake", "Dolandırıcılık şüphesi": "fraud", "Uygunsuz içerik": "inappropriate", "Yanlış bilgi": "wrong_info", "Diğer": "other" };
+const reportError = e => e?.code === "54000" ? "Çok fazla şikayet gönderdin. Biraz sonra yeniden dene."
+    : e?.apiKey === "not_found" || e?.message === "Listing unavailable" ? "Bu ilan artık yayında değil; şikayet gönderilemedi."
+    : e?.apiKey === "not_allowed" || e?.message === "Own listing" ? "Kendi ilanını şikayet edemezsin."
+    : e?.apiKey === "account_suspended" || e?.message === "Account suspended" ? "Hesabın askıda olduğu için şikayet gönderemezsin."
+    : "Şikayet gönderilemedi. Bağlantını kontrol edip yeniden dene.";
+async function sendReport(kind, listingId, label, note) {
+    const btn = $("#rg");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const account = nakgoMarket.token();
+    try {
+        const r = await nakgoAuth.reportListing(listingId, kind === "u" ? "account" : "listing", REPORT_CODES[label] || "other", note);
+        if (!Number.isSafeInteger(r?.report?.id) || typeof r.created !== "boolean") throw Error("Invalid report response");
+        if (account !== nakgoMarket.token()) return;
+        closeSheet();
+        toast(r.created ? "Şikayetin ekibimize iletildi. Teşekkürler." : "Bu kayıt için açık bir şikayetin zaten var; ekibimiz inceliyor.");
+    } catch (e) {
+        if (account !== nakgoMarket.token()) return;
+        btn.disabled = false;
+        toast(reportError(e));
+    }
+}
+
+function openReport(kind, id, listingId) {
+    const market = nakgoMarket.locked();
+    if (market && (!nakgoMarket.active() || !Number.isSafeInteger(listingId))) return nakgoMarket.pending();
     const B = $("#sheetBody");
     B.dataset.k = "";
     B.innerHTML = `<b class="u-fs19">Şikayet et</b><label>Sebep</label><select id="rr">${["Sahte ilan", "Dolandırıcılık şüphesi", "Uygunsuz içerik", "Yanlış bilgi", "Diğer"].map(x => `<option>${x}</option>`).join("")}</select><label>Açıklama (isteğe bağlı)</label><input id="rn" maxlength="200" placeholder="Ne oldu?"><button class="btn" id="rg">Gönder</button><button class="btn alt" id="close">Vazgeç</button>`;
     $("#rg").onclick = () => {
+        if (market) return sendReport(kind, listingId, $("#rr").value, $("#rn").value.trim().slice(0, 200));
         const rec = { kind, tid: String(id), reason: $("#rr").value, note: $("#rn").value.trim().slice(0, 200), by: me || "local", ts: Date.now() }, key = (me || "local") + "_" + kind + "_" + id;
         if (cloud)
             dbw(db.doc("reports/" + key).set(rec));
@@ -291,13 +320,68 @@ function blockUser(u) {
     toast("Kullanıcı engellendi");
 }
 
+function canBlockListingOwner(item) {
+    return item._remote ? nakgoMarket.active() && !item.mine && Number.isSafeInteger(item.remoteId)
+        : Boolean(item.uid && item.uid !== me && !item.mine);
+}
+
+async function blockListingOwner(item, button) {
+    if (!item._remote) return blockUser(item.uid);
+    if (button.disabled) return;
+    const account = nakgoMarket.token();
+    button.disabled = true;
+    try {
+        await nakgoAuth.listingBlocks("add", item.remoteId);
+        if (account !== nakgoMarket.token()) return;
+        if ($("#bk2") === button) closeSheet();
+        nakgoMarket.visibilityChanged();
+        toast("Kullanıcı engellendi");
+    } catch (e) {
+        if (account === nakgoMarket.token() && $("#bk2") === button) {
+            toast(e?.code === "54000" ? "Engellenen hesap sınırına ulaştın." : "Kullanıcı engellenemedi. Yeniden dene.");
+        }
+    } finally { button.disabled = false; }
+}
+
+async function openListingOwnerBlocks() {
+    const account = nakgoMarket.token(), body = $("#sheetBody");
+    roadMapDispose(true);
+    body.innerHTML = `<div class="load-detail"><div class="detail-top"><h2>Engellenen hesaplar</h2><button class="chip detail-close" id="close">Kapat</button></div><div class="detail-scroll" id="listing-owner-block-list" aria-live="polite">Yükleniyor…</div></div>`;
+    $("#close").onclick = closeSheet;
+    $("#sheet").classList.add("open");
+    const list = $("#listing-owner-block-list");
+    const current = () => account === nakgoMarket.token() && $("#listing-owner-block-list") === list && $("#sheet").classList.contains("open");
+    try {
+        const rows = await nakgoAuth.listingBlocks("list");
+        if (!current()) return;
+        list.innerHTML = rows.length ? rows.map(row => `<div class="kv"><span>${esc(row.owner_label)}</span><button class="chip" data-block-id="${esc(row.id)}">Engeli kaldır</button></div>`).join("") : "Engellenen hesap yok.";
+        list.querySelectorAll("[data-block-id]").forEach(button => button.onclick = async () => {
+            if (button.disabled) return;
+            button.disabled = true;
+            try {
+                await nakgoAuth.listingBlocks("remove", button.dataset.blockId);
+                if (account !== nakgoMarket.token()) return;
+                nakgoMarket.visibilityChanged();
+                if (current()) openListingOwnerBlocks();
+            } catch (e) {
+                if (current()) toast("Engel kaldırılamadı. Yeniden dene.");
+            } finally { button.disabled = false; }
+        });
+    } catch (e) {
+        if (!current()) return;
+        list.innerHTML = 'Engellenen hesaplar yüklenemedi. <button class="chip" id="listing-owner-block-retry">Yeniden dene</button>';
+        $("#listing-owner-block-retry").onclick = openListingOwnerBlocks;
+    }
+}
+
 const reportsCard = () => {
     if (!admin)
         return "";
     return `<div class="load u-cdef"><b>Şikayetler (${reports.length})</b>${reports.length ? reports.map(x => `<div class="kv u-block"><b class="u-fs14">${esc(x.reason)} · ${x.kind === "l" ? "ilan" : x.kind === "u" ? "kullanıcı" : "boş araç"} ${esc(x.tid)}</b>${x.note ? `<div class="u-fs125-mute-mt4">${esc(x.note)}</div>` : ""}<button class="chip u-mt8" data-rc="${esc(x.k)}">Kapat</button></div>`).join("") : `<p class="u-mt8-fs13-mute">Şikayet yok.</p>`}</div>`;
 };
 
-const blockedCard = () => blocked.length ? `<div class="load u-cdef"><b>Engellenenler</b>${blocked.map(u => `<div class="kv"><span class="u-ink-b7">${esc(nm(u))}</span><button class="chip" data-ub="${esc(u)}">Kaldır</button></div>`).join("")}</div>` : "";
+const blockedCard = () => nakgoMarket.active() ? '<button class="chip" id="listing-owner-blocks">Engellenen hesaplar</button>'
+    : blocked.length ? `<div class="load u-cdef"><b>Engellenenler</b>${blocked.map(u => `<div class="kv"><span class="u-ink-b7">${esc(nm(u))}</span><button class="chip" data-ub="${esc(u)}">Kaldır</button></div>`).join("")}</div>` : "";
 
 const helpCard = () => `<div class="load u-cdef"><b>Yardım ve destek</b>${FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join("")}${SUPPORT_MAIL.endsWith("@example.com") ? '<p class="estimate-note">Destek iletişim adresi henüz tanımlanmadı.</p>' : `<a class="chip u-iblock-mt12-tdn" href="mailto:${SUPPORT_MAIL}">Bize yaz</a>`}</div>`;
 
