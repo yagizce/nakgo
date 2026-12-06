@@ -64,7 +64,9 @@ async function openAdminPanel() {
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
     let live=null,liveKind='',liveSide='from',liveTimer=0,liveStale=false,liveDark=false;
-    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';}catch{}
+    // Diğer bölümlerin koyu görünümü üst çubuktaki düğmeyle seçilir; Canlı sayfanın kendi düğmesi ayrı kalır.
+    let dark=false,shown='';
+    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';dark=localStorage.getItem('nakgo-admin-dark')==='1';}catch{}
     const history=new Map();
     const titles={overview:'Genel bakış',live:'Canlı',listings:'İlanlar',users:'Kullanıcılar',moderation:'İşlem geçmişi',archive:'Arşiv ve saklama',stats:'İstatistikler'};
     const valid=()=>generation===adminPanelGeneration&&account===nakgoMarket.token()&&body.dataset.k==='admin';
@@ -106,12 +108,17 @@ async function openAdminPanel() {
                 '<button class="adm-login-google" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat')+'</button></section></div>';
             $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;return;
         }
-        body.innerHTML='<div class="adm'+(section==='live'&&liveDark?' adm-dark':'')+'"><div class="adm-shell"><div class="adm-nav" role="navigation" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+
+        // Aynı bölümde yeniden çizimde kaydırma konumu korunur; Görüntüle veya seçim listeyi başa atmaz.
+        const keep=shown===section?body.scrollTop:0,isDark=section==='live'?liveDark:dark;shown=section;
+        if(typeof document!=='undefined')document.documentElement.classList.toggle('admin-dark',isDark);
+        body.innerHTML='<div class="adm'+(isDark?' adm-dark':'')+'"><div class="adm-shell"><div class="adm-nav" role="navigation" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+
             Object.entries(titles).map(([key,label])=>'<button class="adm-nav-btn" data-admin-section="'+key+'" aria-label="'+label+'" aria-pressed="'+(section===key)+'">'+adminIcon(key)+'<span class="l-long">'+label+'</span></button>').join('')+
             '</div><div class="adm-page"><div class="adm-top"><p class="adm-crumb"><span>Yönetici paneli</span> › <b>'+titles[section]+'</b></p><div class="adm-top-act">'+
-            '<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div></div>'+content+'</div></div></div>';
+            (section==='live'?'':'<button class="adm-btn" id="admin-theme" type="button" aria-pressed="'+dark+'">'+(dark?'Açık görünüm':'Koyu görünüm')+'</button>')+'<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div></div>'+content+'</div></div></div>';
         $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;
         $('#admin-refresh').onclick=load;
+        if($('#admin-theme'))$('#admin-theme').onclick=()=>{dark=liveDark=!dark;try{localStorage.setItem('nakgo-admin-dark',dark?'1':'0');localStorage.setItem('nakgo-admin-live-dark',dark?'1':'0');}catch{}render();};
+        body.scrollTop=keep;
         if(typeof applyDims==='function')applyDims(body);
         const on=(selector,fn)=>body.querySelectorAll(selector).forEach(fn);
         on('[data-admin-section],[data-admin-go]',button=>button.onclick=()=>{section=button.dataset.adminSection||button.dataset.adminGo;search='';filter='';query={};reset();load();});
