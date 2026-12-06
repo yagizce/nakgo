@@ -127,12 +127,12 @@ function openOnb() {
     }
     let i = 0;
     const dots = n => `<div class="dots" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i class="${k === n ? "on" : ""}"></i>`).join("")}</div>`;
-    const top = n => `<div class="ob-top"><div class="ob-brand"><img src="icons/header-road-mark.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
+    const top = n => `<div class="ob-top"><div class="ob-brand"><img class="logo-on-light" src="icons/brand-logo.png" width="32" height="32" alt="" decoding="async"><img class="logo-on-dark" src="icons/brand-logo-light.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
     const draw = () => {
         el.classList.toggle("ob-welcome", i === 0);
         if (i === 0) {
             el.innerHTML = `<span class="sr-only">1 / 3</span><button class="ob-skip" id="ob-skip">Atla</button>
-            <div class="ob-welcome-brand"><img src="icons/header-road-mark.png" width="150" height="96" alt="">
+            <div class="ob-welcome-brand"><img src="icons/brand-logo-light.png" width="150" height="150" alt="">
             <h2 id="ob-title">Nak<span>Go</span></h2><p>Yükünü bul,<br>aracını bul.</p></div>
             <div class="ob-welcome-actions"><button class="btn" id="ob-next">Başla <span aria-hidden="true">→</span></button>
             <button class="chip" id="ob-signin">Giriş yap</button><p id="ob-auth-status" role="status"></p></div>`;
@@ -366,7 +366,7 @@ function openAuth(kind='signin') {
     B.dataset.k='auth';
     const entry=kind!=='profile'&&kind!=='change';
     const intro={signin:'Yola kaldığın yerden devam et.',signup:'Yükün de yolun da burada buluşsun.',recover:'E-postandaki bağlantıyı bu tarayıcıda aç.',password:'Şifren güncellendikten sonra tekrar giriş yapacaksın.',profile:'NakGo geliştirme hesabı. Demo kayıtları hesabına aktarılmaz.',change:'Önce mevcut şifreni gir, sonra yeni şifreni iki kez yaz.'};
-    B.innerHTML=`${entry?`<div class="auth-screen"><section class="auth-paper"><div class="auth-topline"><div class="auth-brand"><img src="icons/brand-logo.png" alt="" width="48" height="48"><span>NakGo<small>Biz bu işin NakGo'suyuz</small></span></div><button class="auth-close" id="close" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`:''}
+    B.innerHTML=`${entry?`<div class="auth-screen"><section class="auth-paper"><div class="auth-topline"><div class="auth-brand"><img class="logo-on-light" src="icons/brand-logo.png" alt="" width="48" height="48"><img class="logo-on-dark" src="icons/brand-logo-light.png" alt="" width="48" height="48"><span>NakGo<small>Biz bu işin NakGo'suyuz</small></span></div><button class="auth-close" id="close" aria-label="Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`:''}
         <h2>${titles[kind]}</h2><p class="${entry?'auth-intro':'estimate-note'}">${intro[kind]}</p>
         <form id="account-form">
         ${details?`<label for="account-name">Adın / firma adı</label><input id="account-name" autocomplete="name" required maxlength="60" value="${kind==='profile'?esc(s.profile?.display_name||''):''}">
