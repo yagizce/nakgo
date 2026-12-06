@@ -1900,11 +1900,11 @@ body.admin-host .sheet>div::before { display:none; }
    Yük yeşil, boş araç mavi; durumlar renkli rozet. Yalnız .adm ve giriş ekranında geçerlidir. */
 .adm,.adm-login {
   --black:#18181b; --on-black:#fff;
-  --bg:#eceff0; --card:#fff; --ink:#18181b; --mute:#6b7078; --line:#e6e8eb; --soft:#f5f6f7;
+  --bg:#eceff0; --card:#fff; --ink:#18181b; --mute:#5f646b; --line:#e6e8eb; --soft:#f5f6f7;
   --brand:#18181b; --brand-strong:#000; --brand-ink:#18181b; --brand-soft:#f1f2f3; --on-brand:#fff;
   --load:#16a34a; --truck:#2563eb; --sel:#2563eb; --sel-soft:#eff5ff;
   --accent:#2563eb; --accent-ink:#1d4ed8;
-  --ok:#15803d; --ok-soft:#e7f6ec; --warn:#c2410c; --warn-soft:#fff1e6; --bad:#c81e1e; --bad-soft:#fdecec; --info:#4f46e5; --info-soft:#eef0ff;
+  --ok:#166534; --ok-soft:#e7f6ec; --warn:#c2410c; --warn-soft:#fff1e6; --bad:#c81e1e; --bad-soft:#fdecec; --info:#4f46e5; --info-soft:#eef0ff;
   --tag-bg:#f1f2f4;
   font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
 }
@@ -1925,6 +1925,8 @@ html.admin-host .splash,html.admin-host header { display:none !important; }
 .adm .adm-top { grid-template-columns:minmax(0,1fr) auto; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
 .adm .adm-crumb { font-size:13px; color:var(--mute); }
 .adm .adm-crumb b { color:var(--ink); font-size:14px; }
+/* Dar ekranda başlık tek satırda kalır, düğmeler altına iner. */
+@container adm (max-width:600px) { .adm .adm-top { grid-template-columns:minmax(0,1fr); } .adm .adm-top-act { flex-wrap:wrap; } }
 .adm .adm-btn { border-radius:8px; border-color:var(--line); background:var(--card); }
 .adm .adm-btn:hover:not(:disabled) { border-color:var(--ink); }
 .adm .adm-btn.primary,.adm .btn { background:var(--black); border-color:var(--black); color:var(--on-black); border-radius:8px; box-shadow:none; background-image:none; }
@@ -2064,9 +2066,12 @@ body.admin-host #main { padding:0; }
 .adm-feed .adm-link { grid-column:4; grid-row:1; }
 @container adm (min-width:720px) { .adm .adm-live-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @container adm (min-width:1080px) { .adm .adm-live-kpis { grid-template-columns:repeat(6,minmax(0,1fr)); } .adm-live-bottom { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); align-items:start; } }
-/* Koyu görünüm yalnız Canlı sayfada ve kullanıcı seçerse; varsayılan açık temadır. */
+/* Koyu görünüm yalnız kullanıcı seçerse (üst çubuk veya Canlı sayfa düğmesi); varsayılan açık temadır. */
 .adm.adm-dark { --bg:#0e0f11; --card:#17181b; --ink:#f4f4f5; --mute:#a1a1aa; --line:#2b2c31; --soft:#202125; --tag-bg:#25262a;
-  --black:#f4f4f5; --on-black:#17181b; --brand:#f4f4f5; --brand-ink:#f4f4f5; --load:#22c55e; --truck:#60a5fa; color-scheme:dark; }
+  --black:#f4f4f5; --on-black:#17181b; --brand:#f4f4f5; --brand-strong:#fff; --brand-ink:#f4f4f5; --brand-soft:#25262a; --on-brand:#17181b;
+  --load:#22c55e; --truck:#60a5fa; --sel:#60a5fa; --sel-soft:#172338; --accent:#60a5fa; --accent-ink:#93c5fd;
+  --ok:#4ade80; --ok-soft:#12301d; --warn:#fb923c; --warn-soft:#3a2312; --bad:#f87171; --bad-soft:#3b1515; --info:#a5b4fc; --info-soft:#22244a; color-scheme:dark; }
+html.admin-host.admin-dark,html.admin-host.admin-dark body,html.admin-host.admin-dark body .sheet { background:#0e0f11; }
 .adm-map { width:100%; height:auto; display:block; --hue:var(--load); }
 .adm-map.is-to { --hue:var(--truck); }
 .adm-map path { fill:color-mix(in srgb,var(--mute) 16%,var(--card)); stroke:var(--card); stroke-width:1.4; stroke-linejoin:round; transition:fill .2s; }
@@ -5922,7 +5927,7 @@ function initDialogAccessibility() {
                 body.setAttribute('aria-label',body.querySelector('.detail-top>b,.detail-top>span,h2')?.textContent||'NakGo penceresi');
                 body.setAttribute('tabindex','-1');
                 // İçerik değiştirilince eski odak DOM'dan çıkar; mobil klavyeyi açmadan güvenli düğmeye dön.
-                if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus();
+                if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus({preventScroll:true});
             } else if(wasOpen) {
                 const target=previousFocus?.isConnected?previousFocus:
                     previousFocus?.id?document.getElementById(previousFocus.id):
@@ -6407,7 +6412,9 @@ async function openAdminPanel() {
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
     let live=null,liveKind='',liveSide='from',liveTimer=0,liveStale=false,liveDark=false;
-    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';}catch{}
+    // Diğer bölümlerin koyu görünümü üst çubuktaki düğmeyle seçilir; Canlı sayfanın kendi düğmesi ayrı kalır.
+    let dark=false,shown='';
+    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';dark=localStorage.getItem('nakgo-admin-dark')==='1';}catch{}
     const history=new Map();
     const titles={overview:'Genel bakış',live:'Canlı',listings:'İlanlar',users:'Kullanıcılar',moderation:'İşlem geçmişi',archive:'Arşiv ve saklama',stats:'İstatistikler'};
     const valid=()=>generation===adminPanelGeneration&&account===nakgoMarket.token()&&body.dataset.k==='admin';
@@ -6449,12 +6456,17 @@ async function openAdminPanel() {
                 '<button class="adm-login-google" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat')+'</button></section></div>';
             $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;return;
         }
-        body.innerHTML='<div class="adm'+(section==='live'&&liveDark?' adm-dark':'')+'"><div class="adm-shell"><div class="adm-nav" role="navigation" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+
+        // Aynı bölümde yeniden çizimde kaydırma konumu korunur; Görüntüle veya seçim listeyi başa atmaz.
+        const keep=shown===section?body.scrollTop:0,isDark=section==='live'?liveDark:dark;shown=section;
+        if(typeof document!=='undefined')document.documentElement.classList.toggle('admin-dark',isDark);
+        body.innerHTML='<div class="adm'+(isDark?' adm-dark':'')+'"><div class="adm-shell"><div class="adm-nav" role="navigation" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+
             Object.entries(titles).map(([key,label])=>'<button class="adm-nav-btn" data-admin-section="'+key+'" aria-label="'+label+'" aria-pressed="'+(section===key)+'">'+adminIcon(key)+'<span class="l-long">'+label+'</span></button>').join('')+
             '</div><div class="adm-page"><div class="adm-top"><p class="adm-crumb"><span>Yönetici paneli</span> › <b>'+titles[section]+'</b></p><div class="adm-top-act">'+
-            '<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div></div>'+content+'</div></div></div>';
+            (section==='live'?'':'<button class="adm-btn" id="admin-theme" type="button" aria-pressed="'+dark+'">'+(dark?'Açık görünüm':'Koyu görünüm')+'</button>')+'<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div></div>'+content+'</div></div></div>';
         $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;
         $('#admin-refresh').onclick=load;
+        if($('#admin-theme'))$('#admin-theme').onclick=()=>{dark=liveDark=!dark;try{localStorage.setItem('nakgo-admin-dark',dark?'1':'0');localStorage.setItem('nakgo-admin-live-dark',dark?'1':'0');}catch{}render();};
+        body.scrollTop=keep;
         if(typeof applyDims==='function')applyDims(body);
         const on=(selector,fn)=>body.querySelectorAll(selector).forEach(fn);
         on('[data-admin-section],[data-admin-go]',button=>button.onclick=()=>{section=button.dataset.adminSection||button.dataset.adminGo;search='';filter='';query={};reset();load();});

@@ -40,7 +40,7 @@ function initDialogAccessibility() {
                 body.setAttribute('aria-label',body.querySelector('.detail-top>b,.detail-top>span,h2')?.textContent||'NakGo penceresi');
                 body.setAttribute('tabindex','-1');
                 // İçerik değiştirilince eski odak DOM'dan çıkar; mobil klavyeyi açmadan güvenli düğmeye dön.
-                if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus();
+                if(!body.contains(document.activeElement)) (body.querySelector('#map-back,#close,#cx,button')||body).focus({preventScroll:true});
             } else if(wasOpen) {
                 const target=previousFocus?.isConnected?previousFocus:
                     previousFocus?.id?document.getElementById(previousFocus.id):
