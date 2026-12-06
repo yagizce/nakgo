@@ -370,7 +370,7 @@ function openAuth(kind='signin') {
         <h2>${titles[kind]}</h2><p class="${entry?'auth-intro':'estimate-note'}">${intro[kind]}</p>
         <form id="account-form">
         ${details?`<label for="account-name">Adın / firma adı</label><input id="account-name" autocomplete="name" required maxlength="60" value="${kind==='profile'?esc(s.profile?.display_name||''):''}">
-        <label for="account-type">Hesap türü</label><select id="account-type"><option value="carrier">Taşıyıcı</option><option value="owner" ${s.profile?.account_type==='owner'?'selected':''}>Yük sahibi</option></select>`:''}
+        <label for="account-type">Hesap türü</label><select id="account-type"><option value="carrier">Taşıyıcı</option><option value="owner" ${(s.profile?.account_type||role)==='owner'?'selected':''}>Yük sahibi</option></select>`:''}
         ${email?'<label for="account-email">E-posta</label><input id="account-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" required maxlength="254">':''}
         ${kind==='change'?'<label for="account-current">Mevcut şifre</label><input id="account-current" type="password" autocomplete="current-password" required minlength="10" maxlength="128">':''}
         ${password?`<label for="account-password">${kind==='change'?'Yeni şifre':'Şifre'}${kind==='signin'?'':' · en az 10 karakter'}</label><input id="account-password" type="password" autocomplete="${kind==='signin'?'current-password':'new-password'}" required minlength="10" maxlength="128">`:''}

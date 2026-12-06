@@ -3640,7 +3640,14 @@ const nakgoAuth = (() => {
     let booting = typeof location !== 'undefined' && location.protocol !== 'file:';
     const endBoot = () => { if (!booting) return; booting = false; if (typeof render === 'function') render(); };
     const snapshot = () => ({...state, user:state.user ? {...state.user} : null, profile:state.profile ? {...state.profile} : null});
-    const changed = () => { if (typeof nakgoMarket !== 'undefined') nakgoMarket.sync(snapshot()); if (tab === 'me' || tab === 'own' || (typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST)) render(); };
+    // Hesaptaki tür (Yük sahibi/Taşıyıcı) cihazdaki tanıtım seçimine üstün gelir; ilan formu kendi seçilmiş türünü korur.
+    const syncRole = () => {
+        const type = state.profile?.account_type;
+        if (!['owner','carrier'].includes(type) || typeof role === 'undefined' || role === type) return;
+        role = type;
+        try { localStorage.setItem('yy-role', type); if (!localStorage.getItem('ng-post-mode')) postMode = type === 'owner' ? 'load' : 'truck'; } catch {}
+    };
+    const changed = () => { syncRole(); if (typeof nakgoMarket !== 'undefined') nakgoMarket.sync(snapshot()); if (tab === 'me' || tab === 'own' || (typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST)) render(); };
     const message = error => ({
         invalid_credentials:'E-posta veya şifre doğru değil.',
         wrong_current_password:'Mevcut şifren doğru değil.',
@@ -5128,7 +5135,7 @@ function openAuth(kind='signin') {
         <h2>${titles[kind]}</h2><p class="${entry?'auth-intro':'estimate-note'}">${intro[kind]}</p>
         <form id="account-form">
         ${details?`<label for="account-name">Adın / firma adı</label><input id="account-name" autocomplete="name" required maxlength="60" value="${kind==='profile'?esc(s.profile?.display_name||''):''}">
-        <label for="account-type">Hesap türü</label><select id="account-type"><option value="carrier">Taşıyıcı</option><option value="owner" ${s.profile?.account_type==='owner'?'selected':''}>Yük sahibi</option></select>`:''}
+        <label for="account-type">Hesap türü</label><select id="account-type"><option value="carrier">Taşıyıcı</option><option value="owner" ${(s.profile?.account_type||role)==='owner'?'selected':''}>Yük sahibi</option></select>`:''}
         ${email?'<label for="account-email">E-posta</label><input id="account-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" required maxlength="254">':''}
         ${kind==='change'?'<label for="account-current">Mevcut şifre</label><input id="account-current" type="password" autocomplete="current-password" required minlength="10" maxlength="128">':''}
         ${password?`<label for="account-password">${kind==='change'?'Yeni şifre':'Şifre'}${kind==='signin'?'':' · en az 10 karakter'}</label><input id="account-password" type="password" autocomplete="${kind==='signin'?'current-password':'new-password'}" required minlength="10" maxlength="128">`:''}
