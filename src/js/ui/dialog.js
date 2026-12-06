@@ -25,7 +25,7 @@ function setNav() {
 function initDialogAccessibility() {
     try {
         const sheet=$("#sheet"),body=$("#sheetBody");
-        const background=[$('#main'),$('#nav'),document.querySelector('header')];
+        const background=[$('#main'),$('#nav'),document.querySelector('header'),$('#onb')];
         let previousFocus=null,wasOpen=false;
         const syncFocus=()=>{
             const open=sheet.classList.contains('open');

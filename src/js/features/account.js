@@ -129,9 +129,30 @@ function openOnb() {
     }
     let i = 0;
     const dots = n => `<div class="dots" aria-hidden="true">${[0, 1, 2, 3].map(k => `<i class="${k === n ? "on" : ""}"></i>`).join("")}</div>`;
-    const top = n => `<div class="ob-top"><div class="ob-brand"><img src="icons/header-logo.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
+    const top = n => `<div class="ob-top"><div class="ob-brand"><img src="icons/header-road-mark.png" width="32" height="32" alt="" decoding="async"><b>NakGo</b></div>${n < 3 ? '<button class="ob-skip" id="ob-skip">Atla</button>' : ""}</div>`;
     const draw = () => {
-        if (i < 3) {
+        el.classList.toggle("ob-welcome", i === 0);
+        if (i === 0) {
+            el.innerHTML = `<span class="sr-only">1 / 3</span><button class="ob-skip" id="ob-skip">Atla</button>
+            <div class="ob-welcome-brand"><img src="icons/header-road-mark.png" width="150" height="96" alt="">
+            <h2 id="ob-title">Nak<span>Go</span></h2><p>Yükünü bul,<br>aracını bul.</p></div>
+            <div class="ob-welcome-actions"><button class="btn" id="ob-next">Başla <span aria-hidden="true">→</span></button>
+            <button class="chip" id="ob-signin">Giriş yap</button><p id="ob-auth-status" role="status"></p></div>`;
+            $("#ob-next").onclick = () => { i++; draw(); };
+            $("#ob-skip").onclick = () => { i = 3; draw(); };
+            $("#ob-signin").onclick = () => {
+                const auth = nakgoAuth.snapshot();
+                if (!auth.ready) {
+                    $("#ob-auth-status").textContent = auth.enabled ? "Giriş hazırlanıyor. Birazdan tekrar dene." : "Giriş şu anda kullanılamıyor. Bağlantını kontrol edip tekrar dene.";
+                    return;
+                }
+                $("#ob-auth-status").textContent = "";
+                $("#ob-signin").focus({ preventScroll: true });
+                openAuth("signin");
+            };
+            $("#ob-next").focus({ preventScroll: true });
+        }
+        else if (i < 3) {
             const [art, t, x] = SL[i];
             el.innerHTML = `${top(i)}<div class="ob-hero">${obShot(art, SL[i][3])}</div><div class="ob-body ob-slide"><p class="ob-step">${i + 1} / 3</p><h2 id="ob-title">${t}</h2><p>${x}</p></div>${dots(i)}<div class="ob-actions">${i ? '<button class="chip ob-back" id="ob-back">Geri</button>' : ""}<button class="btn" id="ob-next">${i < 2 ? "İleri" : "Başlayalım"}</button></div>`;
             $("#ob-next").onclick = () => { i++; draw(); };

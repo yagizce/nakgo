@@ -72,14 +72,10 @@ const themeIcon = () => `<svg width="22" height="22" viewBox="0 0 24 24" fill="n
 
 function updTheme() {
     const b = $("#thh");
-    if (b)
+    if (b) {
         b.innerHTML = themeIcon();
-    try {
-        const m = document.querySelector('meta[name="theme-color"]');
-        if (m)
-            m.content = "#66ccbe"; // Üst çubuk iki temada da aynı açık turkuaz.
+        b.ariaLabel = isDark() ? "Açık temaya geç" : "Koyu temaya geç";
     }
-    catch (e) { }
 }
 
 function toggleTheme() {

@@ -40,7 +40,17 @@ const dec = t => {
 
 const imgOk = u => typeof u === "string" && u.length < 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u);
 
-const isDark = () => ["#152123", "#11191b", "#0b1d22", "#101722"].includes(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+const isDark = () => {
+    const root = document.documentElement;
+    const theme = root.dataset.theme;
+    if (theme === "dark" || theme === "light") return theme === "dark";
+    if (typeof globalThis.matchMedia === "function") return globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
+    // Medya sorgusu olmayan kabuklarda okunaklı simge için etkin arka planı kullan.
+    const background = getComputedStyle(root).getPropertyValue("--bg").trim();
+    if (!/^#[0-9a-f]{6}$/i.test(background)) return false;
+    const [red, green, blue] = background.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16));
+    return (0.2126 * red + 0.7152 * green + 0.0722 * blue) < 128;
+};
 
 const opt2 = (a, d) => a.map(c => `<option ${c === d ? "selected" : ""}>${esc(c)}</option>`).join("");
 

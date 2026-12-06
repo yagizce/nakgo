@@ -2,7 +2,7 @@
 /* Yerel geliştirme sunucusu. Paket indirmez; yalnızca localhost üzerinde dinler. */
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,"..");
-const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png"};
+const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp"};
 function createServer() {
     return http.createServer((req,res)=>{
         const reply=(code,text)=>{res.writeHead(code,{"Content-Type":"text/plain; charset=utf-8"});res.end(text);};
