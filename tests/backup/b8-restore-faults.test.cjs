@@ -8,7 +8,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync,spawnSync}=require('node:child_process');
 const {realPg,migratedDb,uniqueRole,dropRoles,finish}=require('./helpers.cjs');
-const {seed}=require('./fixtures.cjs');
+const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
 const BR=require('../../tools/backup/backup-role.cjs');
 const {toolMajor}=require('../../tools/backup/dump.cjs');
 const {restoreAndVerify}=require('../../tools/backup/restore-verify.cjs');
@@ -73,6 +73,7 @@ test('geri yükleme provası hazırlığı: hata ve güvence senaryoları (gerç
 
     /* --- Kaynak: sentetik veri + gerçek yoldan yasal saklama ve askıya alma --- */
     const ids=await seed(db);
+    await ensureProdInventory(db);// B7 kapsam envanteri (38 tablo)
     const adminId=(await db.query(`select gen_random_uuid() id`)).rows[0].id;
     await db.query(`insert into auth.users(id,email_confirmed_at,email) values($1,now(),'rd-admin@example.invalid')`,[adminId]);
     await db.query(`insert into private.admin_members(user_id,active,owner) values($1,true,true)`,[adminId]);

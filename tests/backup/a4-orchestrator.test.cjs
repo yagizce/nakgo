@@ -510,7 +510,7 @@ test('uçtan uca: gerçek döküm, geri yükleme, yasal kanıt ve zincir (gerçe
   const {toolMajor}=require('../../tools/backup/dump.cjs');
   const BR=require('../../tools/backup/backup-role.cjs');
   const PA=require('../../tools/backup/privilege-audit.cjs');
-  const {seed}=require('./fixtures.cjs');
+  const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
   const db=await migratedDb();const role=uniqueRole('nakgo_backup_o');let primary=null;
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nakgo-t-a4-'));
   try{
@@ -518,6 +518,7 @@ test('uçtan uca: gerçek döküm, geri yükleme, yasal kanıt ve zincir (gerçe
     const tool=await toolMajor('pg_dump',process.env.NAKGO_PG_BIN);
     if(!tool||tool<major){const msg=`pg_dump ${tool} sunucudan (${major}) eski`;if(process.env.NAKGO_REQUIRE_DUMP==='1')throw Error(msg);t.skip(msg);return;}
     await seed(db);
+    await ensureProdInventory(db);// B7 kapsam envanteri (38 tablo)
     if(!await has125(db))await db.exec(REAL);await db.exec(HELP);
     for(const d of [2,1,0])await logNow(db,d);
     const rid=(await db.query(`select private.t_open('dispute',now()-interval '2 days') id`)).rows[0].id;

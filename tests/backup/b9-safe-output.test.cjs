@@ -166,7 +166,7 @@ test('pg_dump hata çıktısı (gerçek PostgreSQL 17): bağlantı bilgisi rapor
   const pgBin=process.env.NAKGO_PG_BIN;
   const tool=await D.toolMajor('pg_dump',pgBin);
   if(!tool){if(process.env.NAKGO_REQUIRE_DUMP==='1')throw Error('pg_dump gerekli ama yok');t.skip('pg_dump yok');return;}
-  const BR=require('../../tools/backup/backup-role.cjs');const {seed}=require('./fixtures.cjs');
+  const BR=require('../../tools/backup/backup-role.cjs');const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
   const db=await migratedDb();const role=uniqueRole('nakgo_backup_safe');let primary=null;
   // Sahte pg_dump: --version gerçek araca gider (sürüm denetimi gerçek), döküm çağrısı verilen stderr ile başarısız olur.
   const bin=path.join(dir,'bin');fs.mkdirSync(bin);
@@ -175,7 +175,7 @@ test('pg_dump hata çıktısı (gerçek PostgreSQL 17): bağlantı bilgisi rapor
   fs.writeFileSync(path.join(bin,'pg_dump'),`#!/bin/sh\nif [ "$1" = "--version" ]; then exec "${pgBin?real('pg_dump'):which('pg_dump')}" --version; fi\nprintf '%s\\n' "pg_dump: error: ön satır" "$NAKGO_TEST_STDERR" >&2\nexit 1\n`,{mode:0o755});
   fs.symlinkSync(pgBin?real('pg_restore'):which('pg_restore'),path.join(bin,'pg_restore'));
   try{
-    await seed(db);
+    await seed(db);await ensureProdInventory(db);// B7 kapsam envanteri (38 tablo): döküm pg_dump aşamasına kadar ilerler
     const password='test-only-'+role;
     await db.exec(BR.renderLiteral({role,password}));
     const conn={host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:role,password,database:db.name};
@@ -338,11 +338,11 @@ test('pipeline yükleme istisnası (gerçek PostgreSQL 17 + age): bağlantı bil
   if(needAge(t))return;
   const pgBin=process.env.NAKGO_PG_BIN;
   if(!await D.toolMajor('pg_dump',pgBin)){if(process.env.NAKGO_REQUIRE_DUMP==='1')throw Error('pg_dump gerekli ama yok');t.skip('pg_dump yok');return;}
-  const BR=require('../../tools/backup/backup-role.cjs');const {seed}=require('./fixtures.cjs');
+  const BR=require('../../tools/backup/backup-role.cjs');const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
   const db=await migratedDb();const role=uniqueRole('nakgo_backup_up');let primary=null;
   const d=fs.mkdtempSync(path.join(dir,'up-'));
   try{
-    await seed(db);
+    await seed(db);await ensureProdInventory(db);// B7 kapsam envanteri (38 tablo)
     const password='test-only-'+role;await db.exec(BR.renderLiteral({role,password}));
     const conn={host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:role,password,database:db.name};
     const rec=ageRecipients(d);const k1=Cr.testKeyPair();

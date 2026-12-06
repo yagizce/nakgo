@@ -21,7 +21,8 @@ test('dışa aktarma sabitleri: dosya üreticiyle aynı; sayım listesi scope.js
     const scope=BR.loadScope();
     const src=(await db.query(`select prosrc from pg_proc where oid='private.nakgo_backup_guard_counts()'::regprocedure`)).rows[0].prosrc;
     const inFn=[...new Set([...src.matchAll(/to_regclass\('([a-z_.]+)'\)/g)].map(m=>m[1]))].sort();
-    const want=[...scope.excluded.guard_stop_if_rows,...scope.excluded.known_loss,...scope.guard_exact_zero,'pg_catalog.pg_largeobject_metadata'].sort();
+    const want=[...scope.excluded.guard_stop_if_rows,...scope.excluded.known_loss,...scope.guard_exact_zero,'pg_catalog.pg_largeobject_metadata',
+      ...scope.excluded.guard_stop_if_rows_pending].sort();
     assert.deepEqual(inFn,want);
     // Her kapsam tablosunun dışa aktarma fonksiyonu var ve PUBLIC'e kapalı.
     for(const f of BR.exportFunctions(scope)){
@@ -89,8 +90,8 @@ test('veritabanı denetimleri',async t=>{
       assert.ok(a.tables_read.includes('public.listings'));
       assert.deepEqual(a.schemas.filter(x=>x.usage).map(x=>x.schema).filter(x=>!['public','private','pg_catalog','information_schema'].includes(x)),[],'auth/storage şemalarında USAGE yok');
       assert.deepEqual(a.tables_write,[]);
-      assert.ok(a.export_functions.length===7&&a.export_functions.every(f=>f.execute_ok&&f.owner_is_schema_owner),JSON.stringify(a.export_functions));
-      assert.equal(e.info.filter(x=>x.code==='export_function_pinned').length,7);
+      assert.ok(a.export_functions.length===9&&a.export_functions.every(f=>f.execute_ok&&f.owner_is_schema_owner),JSON.stringify(a.export_functions));
+      assert.equal(e.info.filter(x=>x.code==='export_function_pinned').length,9);
       // Süper kullanıcı olmadan kapatılamayan PUBLIC yan yolları bilgi olarak raporlanır (docs/backup/side-channels.md).
       const res=e.info.filter(x=>x.code==='accepted_residual').map(x=>x.id);
       for(const id of ['pg_catalog.lo_create(oid)','pg_catalog.lo_from_bytea(oid, bytea)','TEMP'])assert.ok(res.includes(id),id+' '+res.join(','));
@@ -348,6 +349,26 @@ test('dar rol: PG16+ BYPASSRLS kuralı ve Supabase sahiplik modelinde şablon, d
     await db.exec(`alter table auth.users enable row level security; alter role ${R.pg} nobypassrls; set role ${R.backup}`);
     await assert.rejects(db.query('select count(*) from private.nakgo_backup_auth_users()'),/RLS etkin/);
     await db.exec(`reset role; alter role ${R.pg} bypassrls; alter table auth.users disable row level security`);
+    // 5b) Yönetim verisi (cron.job, Supabase'teki gibi başka role ait ve RLS'li): rol tabloyu okuyamaz, satırları yalnız
+    // fonksiyondan alır; fonksiyon sahibi RLS'ye tabi olursa HATA verir (eksik iş listesi sessizce yazılmaz).
+    await db.exec('drop extension if exists pg_cron cascade');// sunucuda gerçek pg_cron varsa: taklit kullanılır
+    await db.exec(`create schema cron authorization ${R.authOwner};
+      create table cron.job(jobid bigserial primary key,schedule text not null,command text not null,nodename text not null default 'localhost',
+        nodeport int not null default 5432,database text not null default current_database(),username text not null default current_user,active boolean not null default true,jobname text);
+      alter table cron.job owner to ${R.authOwner};alter table cron.job enable row level security;create policy cron_job_policy on cron.job using (username=current_user);
+      insert into cron.job(jobname,schedule,command,username) values('nakgo-retention','0 0 * * *','select 1','baska_rol');
+      grant usage on schema cron to ${R.pg};grant select on cron.job to ${R.pg};`);
+    try{
+      assert.deepEqual(await verify(),[],'cron.job doğrudan okunamaz, cron şemasında yetki yok');
+      await db.exec(`set role ${R.backup}`);
+      try{
+        assert.equal(Number((await db.query('select count(*) n from private.nakgo_backup_cron_job()')).rows[0].n),1,'BYPASSRLS sahip: başka kullanıcının işi de görünür');
+        await assert.rejects(db.query('select 1 from cron.job'),e=>e.code==='42501');
+      }finally{await db.exec('reset role');}
+      await db.exec(`alter role ${R.pg} nobypassrls; set role ${R.backup}`);
+      try{await assert.rejects(db.query('select count(*) from private.nakgo_backup_cron_job()'),/RLS etkin: cron\.job/);}
+      finally{await db.exec(`reset role; alter role ${R.pg} bypassrls`);}
+    }finally{await db.exec('drop schema cron cascade');}
     // 6) Doğrulama sapmaları yakalar.
     await db.exec(`alter role ${R.backup} nobypassrls`);
     assert.ok((await verify()).some(p=>/BYPASSRLS/.test(p)));

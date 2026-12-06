@@ -7,7 +7,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const {realPg,migratedDb,uniqueRole,dropRoles,finish}=require('./helpers.cjs');
-const {seed}=require('./fixtures.cjs');
+const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
 const s3mock=require('./s3-mock.cjs');
 const BR=require('../../tools/backup/backup-role.cjs');
 const {validateConn,snapshotDump,toolMajor}=require('../../tools/backup/dump.cjs');
@@ -141,6 +141,8 @@ test('uçtan uca boru hattı (gerçek PostgreSQL)',async t=>{
       t.skip(msg+'; CI bu testi PostgreSQL 17 istemcisiyle çalıştırır');return;
     }
     await seed(db);
+    // B7 kipi kapsam envanteri denetimi: kaynak, Production'daki Auth/Storage/Vault tablo kümesiyle (38) birebir olmalı.
+    await ensureProdInventory(db);
     const password='test-only-'+role;
     await db.exec(BR.renderLiteral({role,password}));
     const conn={host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:role,password,database:db.name};
@@ -220,14 +222,24 @@ test('uçtan uca boru hattı (gerçek PostgreSQL)',async t=>{
       `alter table storage.objects disable trigger user; insert into storage.objects(bucket_id,name) values('carrier-documents','x'); alter table storage.objects enable trigger user;`,
       r=>{assert.equal(r.stages.dump.status,'failed');assert.equal(r.stages.dump.code,'guards');assert.equal(r.stages.encryption.status,'skipped');},
       `alter table storage.objects disable trigger user; delete from storage.objects; alter table storage.objects enable trigger user;`);
+    // auth.webauthn_credentials Production envanterinde var (boş); satır görünürse döküm başlamaz.
     await failCase('koruma: kapsam dışı Auth özelliğinde veri → döküm başlamaz',
-      `create table auth.webauthn_credentials(id int); insert into auth.webauthn_credentials values (1); analyze auth.webauthn_credentials; select pg_stat_force_next_flush();`,
+      `insert into auth.webauthn_credentials values (1); analyze auth.webauthn_credentials; select pg_stat_force_next_flush();`,
       r=>{assert.equal(r.stages.dump.code,'guards');assert.ok(r.stages.dump.reason.includes('webauthn'));},
-      `drop table auth.webauthn_credentials`);
+      `delete from auth.webauthn_credentials`);
     await failCase('koruma kesin sayımla: istatistik güncellenmeden eklenen satır da yakalanır',
-      `create table auth.webauthn_credentials(id int); insert into auth.webauthn_credentials values (1);`,
+      `insert into auth.webauthn_credentials values (1);`,
       r=>{assert.equal(r.stages.dump.code,'guards');assert.match(r.stages.dump.reason,/webauthn_credentials \(1 satır\)/);},
-      `drop table auth.webauthn_credentials`);
+      `delete from auth.webauthn_credentials`);
+    // Kapsam envanteri (B7): beklenmeyen ya da eksik tablo varsa veri okunmadan durur, hiçbir şey şifrelenmez.
+    await failCase('kapsam envanteri: envanterde olmayan (sınıflandırılmış) tablo → coverage aşamasında durur',
+      `create table storage.prefixes(bucket_id text,name text)`,
+      r=>{assert.equal(r.stages.dump.status,'failed');assert.equal(r.stages.dump.code,'coverage');assert.match(r.stages.dump.reason,/envanterde olmayan tablo: storage\.prefixes/);assert.equal(r.stages.encryption.status,'skipped');},
+      `drop table storage.prefixes`);
+    await failCase('kapsam envanteri: envanterdeki tablo yok → coverage aşamasında durur',
+      `alter table storage.lifecycle_abandoned_artifacts rename to zz_gizli_artifacts; alter table storage.zz_gizli_artifacts set schema public`,
+      r=>{assert.equal(r.stages.dump.code,'coverage');assert.match(r.stages.dump.reason,/envanterdeki tablo veritabanında yok: storage\.lifecycle_abandoned_artifacts/);},
+      `alter table public.zz_gizli_artifacts set schema storage; alter table storage.zz_gizli_artifacts rename to lifecycle_abandoned_artifacts`);
     // Varsayılan yetkiler (şablonu çalıştıran rol için) sayesinde yeni tablo otomatik okunur ve tam şema dökümüne girer.
     await t.test('yeni tablo otomatik dökülür ve geri yüklemede sayısı tutar',async()=>{
       await db.exec(`create table public.zz_new(id int); insert into public.zz_new select generate_series(1,7)`);

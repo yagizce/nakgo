@@ -66,24 +66,50 @@ Aşamalar sırayla ve ayrı ayrı raporlanır. Biri bile "ok" değilse yedek **d
 - **Kapsam denetimi (`coverage`):** `scope.json → coverage_schemas` (`auth`, `storage`, `vault`) içindeki her tablo
   bir sınıfta olmalı (`tables`, `excluded.transient`, `known_loss`, `guard_stop_if_rows`, `managed`, `meta`). Değilse
   korumalardan ÖNCE durur; yalnız katalog okunur. Supabase yeni bir tablo eklediğinde sessiz kayıp olmaz.
-- **Envanter denetimi (`coverage`, yalnız bootstrap):** aynı şemalardaki gerçek tablo kümesi
+- **Envanter denetimi (`coverage`, her kipte: bootstrap, B7, K6b):** aynı şemalardaki gerçek tablo kümesi
   `scope.json → coverage_inventory.tables` ile birebir aynı olmalı. Eksik tablo, fazla tablo (sınıflandırılmış olsa bile),
   listede yinelenen ya da sınıflandırılmamış satır veya listenin yokluğu dökümü veri okunmadan durdurur. Liste,
   Production'da salt okunur katalog sorgusuyla gözlenen kümedir (24.11.2026: 38 tablo; auth 27, storage 10, vault 1) ve
   testteki Supabase taklidi (`tests/backup/prod-fixture.cjs → PROD_AUX_TABLES`) ile eşit olduğu testte denetlenir.
-  Güncelleme: [bootstrap-first-backup.md](runbooks/bootstrap-first-backup.md) → "Kapsam envanteri". **B7 (K6b) kipi bu
-  denetimi uygulamaz**; yalnız sınıflandırma denetimini yapar. Bu açık kapanmadan K6b/B7 etkinleştirilmez.
+  Güncelleme: [bootstrap-first-backup.md](runbooks/bootstrap-first-backup.md) → "Kapsam envanteri". B7 ve K6b
+  (fonksiyon) kipi aynı denetimi aynı aşamada uygular (1.12.2026); yedek rolü yalnız kataloğu okur. Testlerdeki B7
+  kaynakları bu yüzden Production envanteriyle kurulur (`ensureProdInventory`).
 - **Sayılamayan koruma tablosu:** listede olup veritabanında bulunan bir tablo sayım sonucunda yoksa döküm `guards`
   aşamasında durur. `auth.instances` (eski GoTrue tablosu, yapılandırma tutabilir) ve Storage'ın dosyaya bağlı yardımcı
   tabloları (önekler, analitik/vektör kovaları, kova yaşam döngüsü tabloları) `guard_stop_if_rows_pending` listesindedir: bootstrap bunları doğrudan
-  sayar; B7'nin sayım fonksiyonu henüz saymaz, bu yüzden B7 bu tablolar varsa durur (ayrı iş). Yarım kalmış çok parçalı
+  sayar; B7'nin sayım fonksiyonu da sayar (`20261201000000_backup_guard_counts_pending.sql`; fonksiyonun eski tanımı kuruluysa B7
+  `sayılamadı` ile durur). Yarım kalmış çok parçalı
   yüklemeler geçici sınıftadır.
 
 ## Yönetim verisi (`scope.json → meta`)
 
-- `cron.job` (ad, zaman, komut, veritabanı, kullanıcı, etkinlik) ve `supabase_migrations.schema_migrations` (yalnız
-  sürüm ve ad; SQL metni repodadır) S1 içinde `meta/<ad>.jsonl` olarak alınır; tablo yoksa `present: false`. Yalnız
-  bootstrap kipinde: B7'de dışa aktarma fonksiyonu yoktur, tablo varsa döküm `meta` aşamasında durur (ayrı iş).
+- `cron.job` (`jobname`, `schedule`, `command_sha256`, `database`, `username`, `active`) ve
+  `supabase_migrations.schema_migrations` (yalnız `version` ve `name`; SQL metni repodadır) S1 içinde `meta/<ad>.jsonl`
+  olarak alınır; tablo yoksa `present: false`. `jobid`, `nodename`, `nodeport`, migration SQL metni (`statements`) ve
+  **iş komutunun ham metni alınmaz.**
+- Bootstrap kipinde doğrudan, B7/K6b kipinde yalnız dışa aktarma fonksiyonlarıyla (`private.nakgo_backup_cron_job()`,
+  `private.nakgo_backup_migration_history()`; `20261201010000_backup_export_meta.sql`). Yedek rolünün `cron` ve
+  `supabase_migrations` şemalarında yetkisi yoktur. Fonksiyonlar bootstrap sorgularıyla aynı sütunları verir (test
+  denetler), sahip için RLS etkinse hata verir; çağrılamazsa döküm `permissions`, kapsamda fonksiyon tanımsızsa `meta`
+  aşamasında durur.
+- **İş komutu (`command`) yedeğe girmez** (içinde parola ya da belirteç olabilir). Yerine `command_sha256`: boşlukları
+  (boşluk, sekme, satır sonu, `\f`, `\v`) tek boşluğa indirgenmiş ve kırpılmış komut metninin UTF-8 SHA-256'sı. SQL
+  (`DIRECT_SQL`, `private.nakgo_backup_cron_job()`) ve JS (`scope-export.cjs → commandSha256`) aynı kuralı uygular; test
+  aynı girdilerde (çok baytlı karakter, NBSP, sekme/satır sonu) eşitliği ve parola/belirteç içeren komutun B7 ve bootstrap
+  çıktılarının hiçbir dosyasında bulunmadığını denetler.
+- Özetin hangi işe ait olduğu `jobname` ile, işin kaynağı repodaki migration'daki `cron.schedule(...)` çağrısıyla belirlenir
+  (`restore-meta.cjs → repoCronJobs`: ad → zaman, komut, migration dosyası). Doğrulama (`cron_jobs`) ad, zaman ve
+  repo komutunun özeti yedektekiyle eşit mi diye bakar; ham `command` alanı taşıyan kayıt reddedilir. Kurtarma SQL'i
+  komutu ve zamanı yalnız repodan yazar ve her iş için kaynak migration dosyasını yorum olarak belirtir. Repoda olmayan
+  bir iş (ör. elle eklenmiş) K6b/bootstrap doğrulamasını düşürür ve kurtarmada yeniden kurulamaz (komutu yedekte yoktur);
+  B7'de yalnız not olarak kaydedilir.
+- Sınırlar: özet tuzsuzdur; repodaki komutlar zaten açıktır, ama elle eklenmiş bir işin komutunda kısa/düşük entropili
+  bir parola olsaydı, şifreli paketi açabilen biri özetten kaba kuvvetle tahmin edebilirdi (paket zaten Auth verisini
+  içerir). İş adı (`jobname`) ve zaman ham yazılır: bunlara gizli değer konmaz.
+- Production önkoşulu (ölçülmedi): fonksiyon sahibinin (`postgres`) `cron.job`, migration geçmişi ve kova yaşam döngüsü
+  tablolarında SELECT yetkisi ve BYPASSRLS'i. Yoksa her B7/K6b koşusu hata ile durur (sessiz eksik yok, ama tıkanır).
+  Migration uygulanmadan önce ayrı onayla salt okunur `has_table_privilege('postgres', …)` ve `row_security_active`
+  denetimi yapılır.
 - Düz PostgreSQL doğrulamasında tablo olarak geri yüklenmez: dosya hash'i ve satır sayısı denetlenir (`meta` kontrolü).
   Repo ile tutarlılık (`restore-meta.cjs`) doğrulamayı düşürmez, **not** olarak kaydedilir; kurtarmada durdurma koşuludur.
 - Kapsam dışı Auth/Storage tablolarındaki kendi tetikleyicilerimiz (ör. `auth.sessions → nakgo_access_log`)

@@ -37,7 +37,8 @@ const PENDING_MIGRATIONS=['20261117000000_legal_archive.sql','20261118000000_bac
   '20261118060000_b3b2_api_account.sql','20261118070000_b3c_api_write.sql','20261118080000_b3c2_listing_revision.sql','20261118090000_b10_vehicle_data.sql',
   '20261118100000_listing_reports.sql','20261118110000_admin_panel_health.sql','20261118120000_admin_moderate_conflict.sql',
   '20261119000000_legal_hold_delete_guard.sql','20261119010000_retention_user_hold.sql','20261119030000_retention_reporting.sql',
-  '20261119040000_legal_hold_flag_sync.sql','20261119050000_suspended_owner_flag.sql','20261126000000_listing_owner_blocks.sql'];
+  '20261119040000_legal_hold_flag_sync.sql','20261119050000_suspended_owner_flag.sql','20261126000000_listing_owner_blocks.sql',
+  '20261201000000_backup_guard_counts_pending.sql','20261201010000_backup_export_meta.sql'];
 const hasBin=b=>{try{execFileSync('which',[b],{stdio:'ignore'});return true;}catch{return false;}};
 const ageMissing=()=>{if(hasBin('age')&&hasBin('age-keygen'))return null;if(process.env.NAKGO_REQUIRE_AGE==='1')throw Error('age gerekli ama yok');return 'age kurulu değil';};
 /** Testin kendi benzersiz geçici klasörü. Kayıt altında tutulur: süreç beklenmedik biçimde biterse (yakalanmamış hata,
@@ -65,6 +66,8 @@ const withK9=cfg=>{const k9=C.testKeyPair();const a=require('node:crypto').rando
 const qn=t=>t.split('.').map(s=>'"'+s+'"').join('.');
 
 const {SUPABASE_EMULATION,PG_CRON_API,PROD_JOBS,PROD_AUX_TABLES,LIFECYCLE_DDL,bootRoleSql,prodShaped}=require('./prod-fixture.cjs');
+/** Yedekteki cron.job satırı biçimi: komutun ham metni yok, yalnız normalize metnin SHA-256'sı. */
+const cronRow=({jobname,schedule,command,active=true,...rest})=>({jobname,schedule,command_sha256:SE.commandSha256(command),database:'postgres',username:'postgres',active,...rest});
 
 /* --- Veritabanı gerektirmeyen birimler --- */
 test('kapsam: listeler ayrık, her meta ve kapsam tablosu tek sınıfta; doğrudan sorgular fonksiyon gövdeleriyle aynı',()=>{
@@ -77,19 +80,38 @@ test('kapsam: listeler ayrık, her meta ve kapsam tablosu tek sınıfta; doğrud
     assert.ok(!seen.has(t),`${t} hem ${seen.get(t)} hem ${g}`);seen.set(t,g);
   }
   assert.ok(scope.excluded.guard_stop_if_rows_pending.includes('auth.instances'));
-  assert.ok(scope.meta.every(m=>!m.export),'B7 için meta dışa aktarma fonksiyonu yok (ayrı iş)');
+  // B7/K6b yönetim verisi de yalnız dışa aktarma fonksiyonlarıyla (20261201010000); her meta satırında tanımlı ve rol betiğinde.
+  assert.deepEqual(scope.meta.map(m=>m.export),['private.nakgo_backup_cron_job','private.nakgo_backup_migration_history']);
+  for(const m of scope.meta)assert.ok(BR.exportFunctions(scope).includes(m.export),m.name);
   assert.deepEqual(scope.coverage_schemas,['auth','storage','vault']);
   for(const m of scope.meta)assert.ok(SE.DIRECT_SQL[m.name],'doğrudan sorgu: '+m.name);
   for(const t of scope.tables)assert.ok(SE.DIRECT_SQL[t.name],'doğrudan sorgu: '+t.name);
-  // Sayım fonksiyonunun listesi = çekirdek liste (a1 testi de denetler); bekleyenler fonksiyonda yok, bootstrap doğrudan sayar.
-  const src=fs.readFileSync(path.join(root,'supabase/migrations/20261118000000_backup_export.sql'),'utf8');
-  const fn=/create function private\.nakgo_backup_guard_counts\(\)[\s\S]*?end \$\$;/.exec(src)[0];
+  // Sayım fonksiyonunun listesi = çekirdek liste (a1 testi de denetler). Fonksiyonun geçerli tanımı, onu tanımlayan
+  // migration'lardan dosya sırasıyla sonuncusudur (20261201000000 bekleyenleri de ekler); bekleyenler fonksiyonda sayılır.
+  const fnRe=/create (?:or replace )?function private\.nakgo_backup_guard_counts\(\)[\s\S]*?end \$\$;/g;
+  const defs=fs.readdirSync(path.join(root,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort()
+    .flatMap(f=>[...fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8').matchAll(fnRe)].map(m=>({f,fn:m[0]})));
+  assert.deepEqual(defs.map(d=>d.f),['20261118000000_backup_export.sql','20261201000000_backup_guard_counts_pending.sql']);
+  const fn=defs[defs.length-1].fn;
   const inFn=[...new Set([...fn.matchAll(/to_regclass\('([a-z0-9_.]+)'\)/g)].map(m=>m[1]))].sort();
   assert.deepEqual(inFn,[...SE.coreGuardList(scope)].sort());
-  for(const t of scope.excluded.guard_stop_if_rows_pending)assert.ok(!inFn.includes(t)&&SE.guardList(scope).includes(t),t);
+  assert.deepEqual([...SE.guardList(scope)].sort(),inFn,'sayılması gereken bütün liste fonksiyonda');
+  for(const t of scope.excluded.guard_stop_if_rows_pending)assert.ok(inFn.includes(t),t);
+  // Önceki tanımdaki tabloların hepsi yeni tanımda: liste yalnız genişler.
+  const prev=[...defs[0].fn.matchAll(/to_regclass\('([a-z0-9_.]+)'\)/g)].map(m=>m[1]);
+  for(const t of prev)assert.ok(inFn.includes(t),'önceki tanımdan düşmüş: '+t);
   // Kapsam tablolarının doğrudan sorguları fonksiyonların "return query" gövdeleriyle birebir aynı (boşluk farkı hariç).
+  const src=fs.readFileSync(path.join(root,'supabase/migrations/20261118000000_backup_export.sql'),'utf8');
   const all=src.replace(/\s+/g,'');
   for(const t of scope.tables)assert.ok(all.includes('returnquery'+SE.DIRECT_SQL[t.name].replace(/\s+/g,'')+';'),t.name+' sorgusu fonksiyon gövdesiyle aynı');
+  const metaSrc=fs.readFileSync(path.join(root,'supabase/migrations/20261201010000_backup_export_meta.sql'),'utf8').replace(/\s+/g,'');
+  for(const m of scope.meta){
+    assert.ok(metaSrc.includes('returnquery'+SE.DIRECT_SQL[m.name].replace(/\s+/g,'')+';'),m.name+' sorgusu fonksiyon gövdesiyle aynı');
+    assert.ok(metaSrc.includes('createfunction'+m.export+'()returnssetofjsonblanguageplpgsqlstablesecuritydefinersetsearch_path=pg_catalog,pg_tempas'),m.export+' tanımı');
+  }
+  // Gizli olabilecek sütunlar alınmaz: migration SQL metni ve pg_cron düğüm bilgisi.
+  assert.doesNotMatch(SE.DIRECT_SQL['supabase_migrations.schema_migrations'],/statements/);
+  assert.doesNotMatch(SE.DIRECT_SQL['cron.job'],/nodename|nodeport|jobid'/);
 });
 
 test('FileStore: üzerine yazmaz (412), geçersiz anahtar reddedilir, silmez, liste önekle',async()=>{
@@ -772,20 +794,20 @@ test('migration geçmişi ve zamanlanmış işler: repo ile tutarlılık, kurtar
   assert.equal(unknown.ok,false);assert.deepEqual(unknown.unknown,['20991231000000']);
   const gap=RM.historyStatus(hist.filter((_,i)=>i!==10),list);
   assert.equal(gap.ok,false);assert.deepEqual(gap.gaps,[list[10].file]);
-  const jobs=PROD_JOBS.map(([jobname,schedule,command])=>({jobname,schedule,command,active:true}));
+  const jobs=PROD_JOBS.map(([jobname,schedule,command])=>cronRow({jobname,schedule,command}));
   assert.equal(RM.cronStatus(jobs,{history:hist,list}).ok,true);
   assert.match(RM.cronStatus([{...jobs[0],schedule:'5 0 * * *'},jobs[1]],{history:hist,list}).problems.join(),/zaman farklı/);
-  assert.match(RM.cronStatus([...jobs,{jobname:'elle',schedule:'* * * * *',command:'select 1'}],{history:hist,list}).problems.join(),/repoda olmayan iş/);
+  assert.match(RM.cronStatus([...jobs,cronRow({jobname:'elle',schedule:'* * * * *',command:'select 1'})],{history:hist,list}).problems.join(),/repoda olmayan iş/);
   assert.match(RM.cronStatus([jobs[0]],{history:hist,list}).problems.join(),/yedekte yok: nakgo-daily-stats/);
   // Repoda olmayan iş: kurtarma SQL'i HİÇ üretilmez (yedekteki komut SQL'e taşınmaz).
-  assert.throws(()=>RM.renderRestoreSql({'supabase_migrations.schema_migrations':hist,'cron.job':[...jobs,{jobname:"o'ne",schedule:'1 1 * * *',command:'select $nakgo$x$nakgo$',active:false}]}),
+  assert.throws(()=>RM.renderRestoreSql({'supabase_migrations.schema_migrations':hist,'cron.job':[...jobs,cronRow({jobname:"o'ne",schedule:'1 1 * * *',command:'select $nakgo$x$nakgo$',active:false})]}),
     e=>e.code==='cron_mismatch'&&!e.message.includes('$nakgo$x'));
   const sql=RM.renderRestoreSql({'supabase_migrations.schema_migrations':hist,'cron.job':[{...jobs[0],active:false},jobs[1]]});
   assert.match(sql,/insert into supabase_migrations\.schema_migrations\(version,name\) values\('20261115184145'/);
   assert.match(sql,/active:=false/);assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
   // Dolar tırnağı: repo komutu $nakgo$ içerse de güvenli etiket seçilir (repo tanımı, sentetik migration listesi).
   const synth=[{version:'20990101000000',file:'20990101000000_x.sql',sql:"select cron.schedule('one','1 1 * * *',$q$select $nakgo$x$nakgo$$q$);"}];
-  const q=RM.renderRestoreSql({'supabase_migrations.schema_migrations':[{version:'20990101000000',name:'x'}],'cron.job':[{jobname:'one',schedule:'1 1 * * *',command:'select $nakgo$x$nakgo$',active:false}]},{list:synth});
+  const q=RM.renderRestoreSql({'supabase_migrations.schema_migrations':[{version:'20990101000000',name:'x'}],'cron.job':[cronRow({jobname:'one',schedule:'1 1 * * *',command:'select $nakgo$x$nakgo$',active:false})]},{list:synth});
   assert.match(q,/select cron\.schedule\('one','1 1 \* \* \*',\$nakgo1\$select \$nakgo\$x\$nakgo\$\$nakgo1\$\);/);
 });
 
@@ -793,7 +815,8 @@ test('kurtarma SQL\'i işleri yalnız repodaki doğrulanmış tanımlardan üret
   const MK='NAKGO-CRON-SIZINTI-TEST';
   const list=RM.repoMigrations();const repo=RM.repoCronJobs(list);
   const hist=list.slice(0,32).map(m=>({version:m.version,name:m.file.slice(15,-4)}));
-  const jobs=PROD_JOBS.map(([jobname,schedule,command])=>({jobname,schedule,command,active:true}));
+  const jobs=PROD_JOBS.map(([jobname,schedule,command])=>cronRow({jobname,schedule,command}));
+  const PJ=i=>({jobname:PROD_JOBS[i][0],schedule:PROD_JOBS[i][1],command:PROD_JOBS[i][2]});
   const meta=j=>({'supabase_migrations.schema_migrations':hist,'cron.job':j});
   // Normal: SQL repo tanımlarından, yedekteki sırayla; etkinlik yedekten.
   const sql=RM.renderRestoreSql(meta([{...jobs[1],active:false},jobs[0]]),{list});
@@ -806,19 +829,22 @@ test('kurtarma SQL\'i işleri yalnız repodaki doğrulanmış tanımlardan üret
     "select cron.alter_job((select jobid from cron.job where jobname='nakgo-retention'),active:=true);"]);
   assert.match(sql,/to_regprocedure\('cron\.schedule\(text,text,text\)'\)/,'pg_cron koruması yerinde');
   // Boşluk farkı (aynı komut sayılır): SQL'e yedekteki değil repodaki metin yazılır.
-  const spaced=RM.renderRestoreSql(meta([{...jobs[0],command:'  select   private.retention_run()  '},jobs[1]]),{list});
+  const spaced=RM.renderRestoreSql(meta([cronRow({...PJ(0),command:'  select   private.retention_run()  '}),jobs[1]]),{list});
   assert.ok(spaced.includes('$nakgo$select private.retention_run()$nakgo$'));assert.ok(!spaced.includes('select   private'));
   // Uyuşmazlıklar: her biri SQL üretmeden durur; hata metninde ve sorunlarda işaretçi (ham komut/zaman/ad) yok.
   const cases=[
-    ['komut',[{...jobs[0],command:jobs[0].command+' -- '+MK},jobs[1]],/komut farklı: nakgo-retention/],
-    ['komut (gizli değer)',[{...jobs[0],command:`select net.http_post('https://x.example/h','{"key":"${MK}"}')`},jobs[1]],/komut farklı: nakgo-retention/],
+    ['komut',[cronRow({...PJ(0),command:PJ(0).command+' -- '+MK}),jobs[1]],/komut farklı: nakgo-retention/],
+    ['komut (gizli değer)',[cronRow({...PJ(0),command:`select net.http_post('https://x.example/h','{"key":"${MK}"}')`}),jobs[1]],/komut farklı: nakgo-retention/],
     ['zaman',[{...jobs[0],schedule:'5 0 * * * '+MK},jobs[1]],/zaman farklı: nakgo-retention \(beklenen 0 0 \* \* \*\)/],
-    ['ad',[{...jobs[0],jobname:'nakgo-retention-x',command:jobs[0].command+MK},jobs[1]],/repoda olmayan iş: nakgo-retention-x.*işi yedekte yok: nakgo-retention/],
-    ['güvenli olmayan ad',[{jobname:MK+"'; drop table x; --",schedule:'* * * * *',command:'select 1',active:true},...jobs],/repoda olmayan iş: #[0-9a-f]{12}/],
+    ['ad',[cronRow({...PJ(0),jobname:'nakgo-retention-x',command:PJ(0).command+MK}),jobs[1]],/repoda olmayan iş: nakgo-retention-x.*işi yedekte yok: nakgo-retention/],
+    ['güvenli olmayan ad',[cronRow({jobname:MK+"'; drop table x; --",schedule:'* * * * *',command:'select 1'}),...jobs],/repoda olmayan iş: #[0-9a-f]{12}/],
     ['eksik iş',[jobs[1]],/işi yedekte yok: nakgo-retention/],
-    ['yinelenen',[...jobs,{...jobs[0],command:MK}],/yinelenen iş: nakgo-retention/],
-    ['geçersiz kayıt',[{...jobs[0],command:null},jobs[1]],/geçersiz iş kaydı/],
-    ['prototip adı',[{jobname:'__proto__',schedule:'* * * * *',command:MK,active:true},...jobs],/repoda olmayan iş: __proto__/],
+    ['yinelenen',[...jobs,cronRow({...PJ(0),command:MK})],/yinelenen iş: nakgo-retention/],
+    ['geçersiz kayıt',[{...jobs[0],command_sha256:null},jobs[1]],/geçersiz iş kaydı/],
+    ['geçersiz özet',[{...jobs[0],command_sha256:'A'.repeat(64)},jobs[1]],/geçersiz iş kaydı/],
+    // Ham komut taşıyan (eski biçim ya da elle hazırlanmış) kayıt reddedilir; özet doğru olsa bile.
+    ['ham komut alanı',[{...jobs[0],command:PJ(0).command},jobs[1]],/geçersiz iş kaydı/],
+    ['prototip adı',[cronRow({jobname:'__proto__',schedule:'* * * * *',command:MK}),...jobs],/repoda olmayan iş: __proto__/],
     ['liste değil',{x:MK},/okunamadı/]];
   for(const [label,j,re] of cases){
     let err=null;try{RM.renderRestoreSql(meta(j),{list});}catch(e){err=e;}
@@ -1682,49 +1708,124 @@ process.kill(process.pid,'SIGTERM');
   finally{await finish(db,primary);await dropRoles([boot]);fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('B7 kipi (tam zincir): fonksiyon ve doğrudan okuma aynı satırları verir; sayılamayan tablo ve okunamayan yönetim verisi dökümü durdurur; bootstrap reddedilir',async t=>{
+test('B7 kipi (tam zincir): fonksiyon ve doğrudan okuma aynı satırları verir; kapsam envanteri, sayım ve yönetim verisi fonksiyonlarla; eksik/fazla tablo ve sayılamayan tablo dökümü durdurur; bootstrap reddedilir',async t=>{
   if(!realPg()){t.skip('PGlite: pg_dump ve çoklu bağlantı yok');return;}
   const db=await migratedDb();const role=uniqueRole('nakgo_backup_b8');let primary=null;const dir=tmp();
   try{
     const tool=await toolMajor('pg_dump',process.env.NAKGO_PG_BIN);const major=Number(/postgresql (\d+)/.exec(db.engine)[1]);
     if(!tool||tool<major){if(process.env.NAKGO_REQUIRE_DUMP==='1')throw Error('pg_dump eski');t.skip('pg_dump eski');return;}
     await seed(db);
+    await require('./prod-fixture.cjs').ensureProdInventory(db);// Production'daki 38 Auth/Storage/Vault tablosu
+    // Sunucuda gerçek pg_cron varsa migration'lar uzantıyı kurmuştur; yönetim verisi bu testte kendi taklidiyle kurulur.
+    await db.exec('drop extension if exists pg_cron cascade');
     const scope=BR.loadScope();
-    await t.test('iki kip birebir aynı satırlar (kapsam tabloları ve sayım fonksiyonunun saydıkları)',async()=>{
-      await db.exec(`begin isolation level repeatable read read only`);
+    // Yönetim verisi: Production biçiminde cron.job (RLS'li, pg_cron sütunları) ve migration geçmişi (SQL metni sütunuyla).
+    const META_SQL=`create schema cron;
+      create table cron.job(jobid bigserial primary key,schedule text not null,command text not null,nodename text not null default 'localhost',nodeport int not null default 5432,
+        database text not null default current_database(),username text not null default current_user,active boolean not null default true,jobname text);
+      alter table cron.job enable row level security;create policy cron_job_policy on cron.job using (username=current_user);
+      insert into cron.job(jobname,schedule,command,nodename) values('nakgo-retention','0 0 * * *','select private.retention_run()','GIZLI-DUGUM'),
+        ('nakgo-daily-stats','30 21 * * *','select 1','GIZLI-DUGUM'),
+        ('sizinti-testi','*/5 * * * *',$c$select net.http_post('https://x.example/h',headers:=jsonb_build_object('Authorization','Bearer GIZLI-TOKEN-7f3a'))
+          ;	select 'password=GIZLI-PAROLA-91'$c$,'GIZLI-DUGUM');
+      create schema supabase_migrations;create table supabase_migrations.schema_migrations(version text primary key,statements text[],name text);
+      insert into supabase_migrations.schema_migrations values('20261014000000',array['create table x(); -- GIZLI-SQL-METNI'],'profiles'),
+        ('20261024000000',array['GIZLI-SQL-METNI'],'profile_details');`;
+    const META_DROP=`drop schema cron cascade;drop schema supabase_migrations cascade;`;
+    await t.test('iki kip birebir aynı satırlar (kapsam tabloları, yönetim verisi ve sayım fonksiyonunun saydıkları)',async()=>{
+      await db.exec(META_SQL);
       try{
-        for(const tb of scope.tables){
-          if(!(await SE.relExists(db,tb.name)))continue;
-          const a=(await db.query(`select j::text j from ${qn(tb.export)}() j`)).rows.map(r=>r.j).sort();
-          const b=(await db.query(`select j::text j from ${SE.directFrom(tb.name)}`)).rows.map(r=>r.j).sort();
-          assert.deepEqual(b,a,tb.name);
-        }
-        const fn=(await db.query(`select private.nakgo_backup_guard_counts() g`)).rows[0].g;
-        const direct=await SE.directGuardCounts(db,scope);
-        for(const k of Object.keys(fn))assert.equal(direct[k],fn[k],k);
-      }finally{await db.exec('rollback');}
+        await db.exec(`begin isolation level repeatable read read only`);
+        try{
+          for(const tb of [...scope.tables,...scope.meta]){
+            if(!(await SE.relExists(db,tb.name)))continue;
+            const a=(await db.query(`select j::text j from ${qn(tb.export)}() j`)).rows.map(r=>r.j).sort();
+            const b=(await db.query(`select j::text j from ${SE.directFrom(tb.name)}`)).rows.map(r=>r.j).sort();
+            assert.deepEqual(b,a,tb.name);
+          }
+          assert.equal((await db.query(`select count(*) n from private.nakgo_backup_cron_job()`)).rows[0].n,'3');
+          assert.equal((await db.query(`select count(*) n from private.nakgo_backup_migration_history()`)).rows[0].n,'2');
+          const fn=(await db.query(`select private.nakgo_backup_guard_counts() g`)).rows[0].g;
+          const direct=await SE.directGuardCounts(db,scope);
+          assert.deepEqual(fn,direct);
+        }finally{await db.exec('rollback');}
+      }finally{await db.exec(META_DROP);}
     });
-    await t.test('B7 rolüyle döküm doğrulanır; auth.instances ya da cron/migration geçmişi varsa güvenli tarafta durur',async()=>{
+    await t.test('B7 rolüyle döküm doğrulanır; envanter dışı/eksik tablo, satırlı ya da sayılamayan tablo güvenli tarafta durur; yönetim verisi fonksiyonla alınır',async()=>{
       const password='test-only-'+role;
       await db.exec(BR.renderLiteral({role,password}));
       const conn={host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:role,password,database:db.name};
       assert.deepEqual(await BR.verifyRole((s,a)=>db.query(s,a),{role}),[]);
-      const ok=await snapshotDump({conn,scope,outDir:path.join(dir,'f1'),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true});
+      const dump=name=>snapshotDump({conn,scope,outDir:path.join(dir,name),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true});
+      const ok=await dump('f1');
       assert.equal(ok.status,'ok',JSON.stringify(ok.reasons));assert.equal(ok.source.mode,'functions');
+      assert.equal(ok.source.coverage.tables,38);
       assert.equal(ok.source.meta_files['cron.job'].present,false);
       const v=await restoreAndVerify({bundleDir:path.join(dir,'f1'),pgBin:process.env.NAKGO_PG_BIN});
       assert.equal(v.status,'ok',JSON.stringify(v.checks.filter(c=>!c.ok)));
-      await db.exec(`create table auth.instances(id uuid primary key,raw_base_config text);`);
+      const stop=async(name,setup,undo,stage,re)=>{
+        await db.exec(setup);
+        try{
+          const r=await dump(name);
+          assert.equal(r.status,'failed',name);assert.equal(r.stage,stage,name+': '+JSON.stringify(r.reasons));assert.match(r.reasons.join('|'),re,name);
+          assert.ok(!fs.existsSync(path.join(dir,name,'A.dump')),name+': döküm alınmadı');
+          assert.ok(!fs.existsSync(path.join(dir,name,'B')),name+': kapsam verisi okunmadı');
+        }finally{await db.exec(undo);}
+      };
+      // Kapsam envanteri (B7/K6b kipinde de): eksik ya da fazla tablo → veri okunmadan durur.
+      await stop('inv-fazla','create table storage.prefixes(bucket_id text,name text)','drop table storage.prefixes','coverage',/envanterde olmayan tablo: storage\.prefixes/);
+      await stop('inv-eksik','alter table auth.instances set schema public','alter table public.instances set schema auth','coverage',
+        /envanterdeki tablo veritabanında yok: auth\.instances/);
+      await stop('inv-sinifsiz','create table auth.yeni_ozellik(x int)','drop table auth.yeni_ozellik','coverage',/sınıflandırılmamış tablo: auth\.yeni_ozellik/);
+      // Sayım fonksiyonu (20261201000000) auth.instances'ı ve kova yaşam döngüsü tablolarını da sayar: satır → guards.
+      await stop('g-instances','insert into auth.instances(id) values(1)','delete from auth.instances','guards',/auth\.instances \(1 satır\)/);
+      await stop('g-lifecycle',`insert into storage.bucket_lifecycle_states(bucket_id) values('carrier-documents')`,'delete from storage.bucket_lifecycle_states',
+        'guards',/storage\.bucket_lifecycle_states \(1 satır\)/);
+      // Fonksiyonun eski tanımı (bekleyenleri saymayan) kurulu kalmışsa: sessiz geçilmez, "sayılamadı" ile durur.
+      // (Döküm ayrı bağlantıdan okur: değişiklik işlenir, sonra güncel tanım geri kurulur.)
+      const fnOf=f=>/create (?:or replace )?function private\.nakgo_backup_guard_counts\(\)[\s\S]*?end \$\$;/.exec(fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8'))[0]
+        .replace(/^create function/,'create or replace function');
+      await stop('g-eski',fnOf('20261118000000_backup_export.sql'),fnOf('20261201000000_backup_guard_counts_pending.sql'),'guards',/sayılamadı: auth\.instances/);
+      // Yönetim verisi: yalnız dışa aktarma fonksiyonlarıyla; yedek rolü tabloları okuyamaz.
+      await db.exec(META_SQL);
       try{
-        const r=await snapshotDump({conn,scope,outDir:path.join(dir,'f2'),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true});
-        assert.equal(r.status,'failed');assert.equal(r.stage,'guards');assert.match(r.reasons.join(),/sayılamadı: auth\.instances/);
-      }finally{await db.exec(`drop table auth.instances;`);}
-      await db.exec(`create schema cron;create table cron.job(jobid bigserial primary key,schedule text not null,command text not null,jobname text);`);
-      try{
-        const r=await snapshotDump({conn,scope,outDir:path.join(dir,'f3'),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true});
-        assert.equal(r.status,'failed');assert.equal(r.stage,'meta');assert.match(r.reasons.join(),/cron\.job/);
-        assert.ok(!fs.existsSync(path.join(dir,'f3','A.dump')));
-      }finally{await db.exec(`drop schema cron cascade;`);}
+        assert.deepEqual(await BR.verifyRole((s,a)=>db.query(s,a),{role}),[],'cron/supabase_migrations doğrudan okunamaz, şema yetkisi yok');
+        const m=await dump('f-meta');
+        assert.equal(m.status,'ok',JSON.stringify(m.reasons));
+        assert.equal(m.source.meta_files['cron.job'].rows,3);assert.equal(m.source.meta_files['supabase_migrations.schema_migrations'].rows,2);
+        const cron=fs.readFileSync(path.join(dir,'f-meta','meta','cron.job.jsonl'),'utf8'),hist=fs.readFileSync(path.join(dir,'f-meta','meta','supabase_migrations.schema_migrations.jsonl'),'utf8');
+        const rows=cron.split('\n').filter(Boolean).map(l=>JSON.parse(l));
+        assert.deepEqual(rows.map(r=>Object.keys(r).sort()),[0,1,2].map(()=>['active','command_sha256','database','jobname','schedule','username']));
+        // Özet: JS ve SQL normalizasyonu aynı (sekme, satır sonu, çoklu boşluk); komutun kendisi hiçbir yerde yok.
+        const src=(await db.query(`select jobname,command from cron.job order by jobname`)).rows;
+        for(const r of rows)assert.equal(r.command_sha256,SE.commandSha256(src.find(x=>x.jobname===r.jobname).command),r.jobname);
+        // Gizli değer içeren komut: B7 (fonksiyon) ve bootstrap (doğrudan) çıktılarının HİÇBİR dosyasında ham değer yok.
+        const SECRETS=['GIZLI-TOKEN-7f3a','GIZLI-PAROLA-91','Bearer','password=','https://x.example/h'];
+        const scan=d=>{const out=[];const walk=x=>{for(const e of fs.readdirSync(x,{withFileTypes:true})){const q=path.join(x,e.name);if(e.isDirectory())walk(q);else out.push(q);}};walk(d);return out;};
+        const boot=await snapshotDump({conn:{host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:process.env.NAKGO_PG_USER||'postgres',password:process.env.NAKGO_PG_PASSWORD,database:db.name},
+          scope,outDir:path.join(dir,'f-meta-boot'),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true,mode:'bootstrap'});
+        assert.equal(boot.status,'ok',JSON.stringify(boot.reasons));
+        assert.equal(fs.readFileSync(path.join(dir,'f-meta-boot','meta','cron.job.jsonl'),'utf8'),cron,'bootstrap ve B7 cron çıktısı bayt bayt aynı');
+        for(const d of ['f-meta','f-meta-boot']){
+          const files=scan(path.join(dir,d));assert.ok(files.length>5,d);
+          for(const f of files){const b=fs.readFileSync(f);for(const x of SECRETS)assert.ok(!b.includes(Buffer.from(x)),`${d}/${path.relative(path.join(dir,d),f)}: ${x}`);}
+        }
+        assert.deepEqual(hist.split('\n').filter(Boolean).map(l=>JSON.parse(l)),[{version:'20261014000000',name:'profiles'},{version:'20261024000000',name:'profile_details'}]);
+        assert.ok(!/GIZLI/.test(cron+hist),'jobid/nodename/nodeport ve migration SQL metni yedeğe girmez');
+        const mv=await restoreAndVerify({bundleDir:path.join(dir,'f-meta'),pgBin:process.env.NAKGO_PG_BIN});
+        assert.ok(mv.checks.some(c=>c.code==='meta'&&c.ok),JSON.stringify(mv.checks));
+        // Fonksiyon çağrılamıyorsa: yetki aşamasında durur (sessiz eksik yok).
+        await stop('meta-yetki',`revoke execute on function private.nakgo_backup_cron_job() from ${role}`,`grant execute on function private.nakgo_backup_cron_job() to ${role}`,
+          'permissions',/dışa aktarma fonksiyonu çağrılamıyor: private\.nakgo_backup_cron_job/);
+        await stop('meta-yok',`drop function private.nakgo_backup_migration_history()`,
+          /create function private\.nakgo_backup_migration_history\(\)[\s\S]*?end \$\$;/.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261201010000_backup_export_meta.sql'),'utf8'))[0]+
+          `revoke all on function private.nakgo_backup_migration_history() from public;grant execute on function private.nakgo_backup_migration_history() to ${role};`,
+          'permissions',/çağrılamıyor: private\.nakgo_backup_migration_history/);
+        // Kapsamda dışa aktarma fonksiyonu tanımsız meta → meta aşamasında durur.
+        const noExp=JSON.parse(JSON.stringify(scope));delete noExp.meta[0].export;
+        const r=await snapshotDump({conn,scope:noExp,outDir:path.join(dir,'meta-tanimsiz'),pgBin:process.env.NAKGO_PG_BIN,allowLocal:true});
+        assert.equal(r.status,'failed');assert.equal(r.stage,'meta');assert.match(r.reasons.join(),/tanımsız yönetim verisi: cron\.job/);
+      }finally{await db.exec(META_DROP);}
       const preflight=require('../../tools/backup/bootstrap.cjs').preflight;
       const p=await preflight({conn,approval:'TEST-ONAY-3',allowLocal:true});
       assert.equal(p.status,'failed');assert.match(p.reason,/bootstrap yerine K6b yolu/);

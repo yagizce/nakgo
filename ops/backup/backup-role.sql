@@ -11,13 +11,15 @@ grant select on all sequences in schema public, private to nakgo_backup;
 -- döküm "yetki" aşamasında açıkça durur (sessiz eksik yok).
 alter default privileges in schema public, private grant select on tables to nakgo_backup;
 alter default privileges in schema public, private grant select on sequences to nakgo_backup;
--- Auth/Storage: tablo yetkisi YOK; yalnız sabit kapsamlı dışa aktarma ve sayım fonksiyonları.
+-- Auth/Storage/cron/migration geçmişi: tablo yetkisi YOK; yalnız sabit kapsamlı dışa aktarma ve sayım fonksiyonları.
 grant execute on function private.nakgo_backup_auth_users() to nakgo_backup;
 grant execute on function private.nakgo_backup_auth_identities() to nakgo_backup;
 grant execute on function private.nakgo_backup_auth_mfa_factors() to nakgo_backup;
 grant execute on function private.nakgo_backup_auth_schema_migrations() to nakgo_backup;
 grant execute on function private.nakgo_backup_storage_buckets() to nakgo_backup;
 grant execute on function private.nakgo_backup_storage_objects() to nakgo_backup;
+grant execute on function private.nakgo_backup_cron_job() to nakgo_backup;
+grant execute on function private.nakgo_backup_migration_history() to nakgo_backup;
 grant execute on function private.nakgo_backup_guard_counts() to nakgo_backup;
 -- default_transaction_read_only GÜVENLİK SINIRI DEĞİLDİR: oturum "set default_transaction_read_only = off" diyebilir.
 -- Açık kaldığı sürece lo_create ve geçici tablo gibi PUBLIC yan yollarını da engeller (ek katman).

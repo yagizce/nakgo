@@ -21,8 +21,10 @@ const loadScope=(file=path.join(root,'ops/backup/scope.json'))=>JSON.parse(fs.re
 const ident=s=>{if(!/^[a-z_][a-z0-9_]*$/.test(s))throw Error('Geçersiz tanımlayıcı: '+s);return s;};
 const qname=n=>n.split('.').map(ident).join('.');
 const lit=s=>"'"+String(s).replace(/'/g,"''")+"'";
-/** Rolün EXECUTE alacağı fonksiyonlar: tablo başına dışa aktarma ve sayım fonksiyonu. */
-const exportFunctions=scope=>[...scope.tables.map(t=>t.export),scope.guard_counts_function].map(qname);
+/** Rolün EXECUTE alacağı fonksiyonlar: tablo ve yönetim verisi (meta) başına dışa aktarma ve sayım fonksiyonu.
+ * Dışa aktarma fonksiyonu tanımsız satır açık bir hatayla durur (sessiz eksik yok). */
+const exportFunctions=scope=>[...scope.tables.map(t=>t.export),...(scope.meta||[]).map(m=>m.export),scope.guard_counts_function].map(n=>{
+  if(typeof n!=='string'||!n)throw Error('Dışa aktarma fonksiyonu tanımsız (ops/backup/scope.json)');return qname(n);});
 
 function body(scope,role,{password,validUntil}){
   const r=ident(role);
@@ -41,7 +43,7 @@ function body(scope,role,{password,validUntil}){
     `-- döküm "yetki" aşamasında açıkça durur (sessiz eksik yok).`,
     `alter default privileges in schema ${schemas} grant select on tables to ${r};`,
     `alter default privileges in schema ${schemas} grant select on sequences to ${r};`,
-    `-- Auth/Storage: tablo yetkisi YOK; yalnız sabit kapsamlı dışa aktarma ve sayım fonksiyonları.`,
+    `-- Auth/Storage/cron/migration geçmişi: tablo yetkisi YOK; yalnız sabit kapsamlı dışa aktarma ve sayım fonksiyonları.`,
     ...exportFunctions(scope).map(f=>`grant execute on function ${f}() to ${r};`),
     `-- default_transaction_read_only GÜVENLİK SINIRI DEĞİLDİR: oturum "set default_transaction_read_only = off" diyebilir.`,
     `-- Açık kaldığı sürece lo_create ve geçici tablo gibi PUBLIC yan yollarını da engeller (ek katman).`,

@@ -52,6 +52,9 @@ const LIFECYCLE_DDL=Object.freeze({
  * tablolar yalnız var olup olmadıkları ve satır sayılarıyla denetlenir; yaşam döngüsü tabloları LIFECYCLE_DDL ile).
  * Auth tabloları supabase_auth_admin'e ait. */
 async function ensureProdInventory(db){
+  // Yalnız migratedDb() kaynakları için ön koşullar (prodShaped bunları SUPABASE_EMULATION ile zaten kurar).
+  await db.exec(`do $$ begin if not exists(select 1 from pg_roles where rolname='supabase_auth_admin') then create role supabase_auth_admin nologin noinherit; end if; end $$;
+    grant usage,create on schema auth to supabase_auth_admin;create schema if not exists vault;`);
   for(const [t,rls] of PROD_AUX_TABLES){
     const [ns,rel]=t.split('.');
     const exists=(await db.query(`select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relname=$2`,[ns,rel])).rows.length;
@@ -116,6 +119,8 @@ async function prodShaped({rich=true}={}){
     const list=migrations().filter(m=>m.name.slice(0,14)<=PROD_APPLIED);
     assert.equal(list.length,32,'Production 32 migration');
     await build(db,{list});
+    // Sunucuda gerçek pg_cron varsa migration'lar uzantıyı kurmuş olabilir; Production biçimi taklitle kurulur.
+    await db.exec('drop extension if exists pg_cron cascade');
     await db.exec(SUPABASE_EMULATION);
     const ids=await seed(db,{users:7,listingsPerUser:2});
     await ensureProdInventory(db);

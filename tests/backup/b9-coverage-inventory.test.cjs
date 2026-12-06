@@ -1,7 +1,8 @@
-/** Kapsam envanteri (bootstrap): Production'da 24.11.2026'da salt okunur gözlenen Auth/Storage/Vault tabloları
+/** Kapsam envanteri (bootstrap) ve B7 sayım fonksiyonunun kapsamı: Production'da 24.11.2026'da salt okunur gözlenen Auth/Storage/Vault tabloları
  * (tests/backup/prod-fixture.cjs PROD_AUX_TABLES) ile ops/backup/scope.json coverage_inventory birebir aynı olmalı ve
- * denetim eksik, fazla, yinelenen, sınıflandırılmamış ya da geçersiz satırda durmalı. Veritabanı gerekmez; gerçek
- * PostgreSQL'deki uçtan uca durdurma senaryoları b8-bootstrap.test.cjs'tedir. */
+ * denetim eksik, fazla, yinelenen, sınıflandırılmamış ya da geçersiz satırda durmalı. Son test dışındakiler veritabanı
+ * istemez; sonuncusu sayım fonksiyonunu Production envanterli yerel kaynakta sınar (pg_dump gerekmez). Gerçek
+ * PostgreSQL'deki uçtan uca döküm senaryoları b8-bootstrap.test.cjs'tedir. */
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');
 const SE=require('../../tools/backup/scope-export.cjs');
@@ -13,7 +14,7 @@ const scope=BR.loadScope();
 const PROD=()=>PROD_AUX_TABLES.map(([t])=>t);
 const clone=o=>JSON.parse(JSON.stringify(o));
 
-test('kapsam envanteri = Production envanteri (38); her tablo sınıflandırılmış; iki yaşam döngüsü tablosu pending korumada',()=>{
+test('kapsam envanteri = Production envanteri (38); her tablo sınıflandırılmış; iki yaşam döngüsü tablosu pending korumada ve B7 sayımında',()=>{
   assert.equal(PROD_AUX_TABLES.length,38);
   const bySchema=PROD().reduce((m,t)=>{const k=t.split('.')[0];m[k]=(m[k]||0)+1;return m;},{});
   assert.deepEqual(bySchema,{auth:27,storage:10,vault:1},'şema bazında: auth 27, storage 10, vault 1');
@@ -28,7 +29,7 @@ test('kapsam envanteri = Production envanteri (38); her tablo sınıflandırılm
   for(const t of [LS,LA]){
     assert.ok(scope.excluded.guard_stop_if_rows_pending.includes(t),t);
     assert.ok(SE.guardList(scope).includes(t),t+' bootstrap sayımında');
-    assert.ok(!SE.coreGuardList(scope).includes(t),t+' B7 sayım fonksiyonu listesinde değil (sayım fonksiyonu değişmedi)');
+    assert.ok(SE.coreGuardList(scope).includes(t),t+' B7 sayım fonksiyonu listesinde (20261201000000)');
     // Başka hiçbir sınıfta değil (tek sınıf).
     const classes=[scope.tables.map(x=>x.name),scope.excluded.transient,scope.excluded.known_loss,scope.excluded.guard_stop_if_rows,
       scope.excluded.managed||[],scope.guard_exact_zero,(scope.meta||[]).map(m=>m.name)];
@@ -86,4 +87,82 @@ test('sınıflandırma denetimi (her iki kip) gevşemedi: bilinmeyen tablo yine 
   const old=clone(scope);old.excluded.guard_stop_if_rows_pending=old.excluded.guard_stop_if_rows_pending.filter(t=>t!==LS&&t!==LA);
   r=await SE.unclassifiedTables(fake(PROD()),old);
   assert.deepEqual(r.unclassified.sort(),[LS,LA].sort());
+});
+
+/* --- Veritabanı: B7 sayım fonksiyonu Production envanterli kaynakta (pg_dump gerekmez) --- */
+test('B7 sayım fonksiyonu: Production envanterinde (38) her kapsam dışı tabloyu sayar, "sayılamadı" kalmaz; satır görünürse kesin sayı; yedek rolü tablolara doğrudan erişemez',async t=>{
+  const {migratedDb,realPg,uniqueRole,dropRoles,finish}=require('./helpers.cjs');
+  const {SUPABASE_EMULATION,ensureProdInventory}=require('./prod-fixture.cjs');
+  const db=await migratedDb();const role=uniqueRole('nakgo_backup_b9inv');let primary=null;
+  try{
+    // Bütün migration'lar (20261201000000 dahil) + Supabase taklidi + Production'daki 38 tablo.
+    await db.exec('drop extension if exists pg_cron cascade');// sunucuda gerçek pg_cron varsa: taklit kullanılır
+    await db.exec(SUPABASE_EMULATION);
+    await ensureProdInventory(db);
+    const cov=await SE.unclassifiedTables(db,scope);
+    assert.deepEqual(cov.unclassified,[],'sınıflandırılmamış tablo yok');
+    assert.equal(cov.total,38);
+    assert.deepEqual(SE.inventoryProblems(scope,cov.present),[],'envanter birebir (eksik/fazla yok)');
+    const fn=async()=>(await db.query(`select private.nakgo_backup_guard_counts() g`)).rows[0].g;
+    // dump.cjs → guards ile aynı kural: veritabanında olan her liste tablosu fonksiyonda sayılmış olmalı.
+    const present=[];
+    for(const x of SE.guardList(scope))if(await SE.relExists(db,x))present.push(x);
+    const pendingPresent=scope.excluded.guard_stop_if_rows_pending.filter(x=>present.includes(x)).sort();
+    assert.deepEqual(pendingPresent,['auth.instances',LS,'storage.buckets_analytics','storage.buckets_vectors',LA,'storage.vector_indexes'].sort(),
+      'Production envanterindeki bekleyen tablolar');
+    let g=await fn();
+    assert.deepEqual(present.filter(x=>!(SE.guardKey(x) in g)),[],'sayılamayan tablo kalmadı');
+    for(const x of pendingPresent)assert.equal(g[x],0,x);
+    assert.deepEqual(g,await SE.directGuardCounts(db,scope),'fonksiyon = doğrudan sayım (bootstrap)');
+    assert.ok(!('storage.prefixes' in g)&&!('storage.iceberg_tables' in g),'veritabanında olmayan tablo için anahtar yok');
+    // Satırlar Storage kaynağındaki gerçek yollarla aynı biçimde; sayılar kesin, içerik dönmez.
+    await db.exec(`insert into ${LS}(bucket_id,generation,next_run_at) values('carrier-documents',gen_random_uuid(),now());
+      insert into ${LA}(bucket_id,key,name,version) select 'carrier-documents','k'||x,'belge-'||x||'.pdf',null from generate_series(1,3) x;
+      insert into auth.instances(id) values(gen_random_uuid())`);
+    try{
+      g=await fn();
+      assert.equal(g[LS],1);assert.equal(g[LA],3);assert.equal(g['auth.instances'],1);
+      assert.ok(Object.values(g).every(v=>Number.isInteger(v)),'yalnız sayı');
+      const stop=[...scope.excluded.guard_stop_if_rows,...scope.excluded.guard_stop_if_rows_pending].filter(q=>g[q]).sort();
+      assert.deepEqual(stop,['auth.instances',LS,LA].sort(),'guards: satır içeren kapsam dışı tablolar dökümü durdurur');
+      assert.deepEqual(g,await SE.directGuardCounts(db,scope));
+    }finally{await db.exec(`delete from ${LS};delete from ${LA};delete from auth.instances`);}
+    // Yönetim verisi: cron.job komutunun ham metni çıktıya girmez; yalnız normalize metnin SHA-256'sı. SQL (fonksiyon ve
+    // bootstrap sorgusu) ile JS (repo komutuyla eşleştirme) normalizasyonu aynı girdilerde aynı özeti verir.
+    const CMDS=['select private.retention_run()','  select   private.retention_run()  ','select\t1;\n\r\fselect\v2',
+      "select net.http_post('https://x.example/h',headers:=jsonb_build_object('Authorization','Bearer GIZLI-TOKEN-7f3a'))",
+      "select 'password=GIZLI-PAROLA-91' -- çok baytlı: ğüşıöç €",'x','\u00a0select 1\u00a0'];
+    await db.query(`insert into cron.job(jobname,schedule,command) select 'j'||i,'* * * * *',c from unnest($1::text[]) with ordinality u(c,i)`,[CMDS]);
+    try{
+      const fnRows=(await db.query(`select j::text j from private.nakgo_backup_cron_job() j`)).rows.map(r=>r.j);
+      const dirRows=(await db.query(`select j::text j from ${SE.directFrom('cron.job')}`)).rows.map(r=>r.j);
+      assert.deepEqual(fnRows,dirRows,'fonksiyon = bootstrap sorgusu (bayt bayt)');
+      const parsed=fnRows.map(x=>JSON.parse(x));
+      for(const [i,c] of CMDS.entries()){
+        const r=parsed.find(x=>x.jobname==='j'+(i+1));
+        assert.deepEqual(Object.keys(r).sort(),['active','command_sha256','database','jobname','schedule','username']);
+        assert.equal(r.command_sha256,SE.commandSha256(c),'özet eşit: '+JSON.stringify(c));
+      }
+      assert.equal(parsed[0].command_sha256,parsed[1].command_sha256,'yalnız boşluk farkı aynı özet');
+      assert.notEqual(parsed.find(x=>x.jobname==='j7').command_sha256,SE.commandSha256('select 1'),'NBSP boşluk sayılmaz (iki tarafta da)');
+      const all=fnRows.join('\n');
+      for(const x of ['GIZLI-TOKEN-7f3a','GIZLI-PAROLA-91','Bearer','password=','x.example','retention_run','select'])assert.ok(!all.includes(x),'ham komut yok: '+x);
+    }finally{await db.exec(`delete from cron.job where jobname like 'j%'`);}
+    if(!realPg()){t.diagnostic('PGlite: yedek rolü alt testi yalnız gerçek PostgreSQL\'de');return;}
+    // Yedek rolü: fonksiyonu çağırabilir, sayılan tabloları doğrudan okuyamaz (yetki genişlemedi).
+    const base=await fn();
+    await db.exec(BR.renderLiteral({role,password:'test-only-'+role}));
+    assert.deepEqual(await BR.verifyRole((s,a)=>db.query(s,a),{role}),[]);
+    for(const x of pendingPresent)
+      assert.equal((await db.query(`select has_table_privilege($1,$2::regclass,'SELECT') p`,[role,x])).rows[0].p,false,x+' doğrudan okunamaz');
+    await db.exec('begin');
+    try{
+      await db.exec(`set local role ${role}`);
+      const viaRole=(await db.query(`select private.nakgo_backup_guard_counts() g`)).rows[0].g;
+      assert.deepEqual(viaRole,base,'yedek rolüyle aynı sayılar');
+      await assert.rejects(db.query(`select count(*) from ${LS}`),/permission denied/);
+    }finally{await db.exec('rollback');}
+    await db.exec(BR.dropLiteral(role));
+  }catch(e){primary=e;throw e;}
+  finally{await finish(db,primary);await dropRoles([role]);}
 });

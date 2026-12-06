@@ -76,8 +76,9 @@ const MUTATIONS=[
   ["tools/backup/backup-role.cjs", "if(r&&r.sel&&r.u)problems.push", "if(false)problems.push"],
   ["tools/backup/backup-role.cjs", "else if(!r.ok)problems.push('dışa aktarma fonksiyonu çağrılamıyor: '+f);", ""],
   ["tools/backup/scope-export.cjs", "if(sha256(buf)!==f.sha256)throw", "if(false)throw"],
-  ["tools/backup/dump.cjs", "if(unreadable.length||notCallable.length)return", "if(unreadable.length)return"],
+  ["tools/backup/dump.cjs", "if(unreadable.length||notCallable.length||directUnreadable.length)return", "if(unreadable.length||directUnreadable.length)return"],
   ["tools/backup/dump.cjs", "if(included.includes(q)&&gc[q])guards.push", "if(false)guards.push"],
+  ["tools/backup/dump.cjs", "{const inv=inventoryProblems(scope,cov.present);if(inv.length)return", "{const inv=[];if(inv.length)return"],
   // B7-A5 bağımsız inceleme düzeltmeleri
   ["tools/backup/privilege-audit.cjs", "for(const m of a.members||[])nw('role_has_members',m);", ""],
   ["tools/backup/privilege-audit.cjs", "for(const v of a.outside_views||[])nw('view_reads_outside_scope',v);", ""],

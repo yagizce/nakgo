@@ -268,8 +268,9 @@ async function snapshotDump({conn,scope,outDir,pgBin,allowLocal=false,delayBefor
     // Kapsam denetimi (yalnız katalog): sınıflandırılmamış Auth/Storage/Vault tablosu varsa hiçbir veri okunmaz.
     const cov=await unclassifiedTables(c,scope);
     if(cov.unclassified.length)return {status:'failed',stage:'coverage',reasons:cov.unclassified.map(t=>'sınıflandırılmamış tablo: '+t+' (ops/backup/scope.json)')};
-    // Bootstrap: gerçek tablo kümesi Production'da gözlenen envanterle birebir (eksik ya da fazla tablo → dur).
-    if(direct){const inv=inventoryProblems(scope,cov.present);if(inv.length)return {status:'failed',stage:'coverage',reasons:inv};}
+    // Her kipte (bootstrap, B7, K6b): gerçek tablo kümesi Production'da gözlenen envanterle birebir (eksik ya da fazla
+    // tablo, liste yok ya da bozuk → dur). Katalog dışında hiçbir şey okunmaz; yedek rolü pg_class'ı okuyabilir.
+    {const inv=inventoryProblems(scope,cov.present);if(inv.length)return {status:'failed',stage:'coverage',reasons:inv};}
     // Kapsam ve korumalar
     const included=[],missing=[];
     for(const t of scope.tables){
@@ -292,9 +293,10 @@ async function snapshotDump({conn,scope,outDir,pgBin,allowLocal=false,delayBefor
     for(const t of guardList(scope))if(await relExists(c,t))guardPresent.push(t);
     let notCallable=[],directUnreadable=[];
     if(!direct){
-      // Yönetim verisi için yedek rolünün dışa aktarma fonksiyonu henüz yok: tablo varsa sessiz geçilmez, durur.
-      if(metaPresent.length)return {status:'failed',stage:'meta',reasons:metaPresent.map(m=>'B7 kipinde okunamayan yönetim verisi: '+m.name+' (bootstrap ya da ayrı iş: dışa aktarma fonksiyonu)')};
-      const fnNames=[...scoped.map(t=>t.export),scope.guard_counts_function];
+      // Yönetim verisi yalnız dışa aktarma fonksiyonuyla (scope.meta[].export). Tanımı yoksa sessiz geçilmez, durur.
+      const noExport=metaPresent.filter(m=>typeof m.export!=='string'||!m.export);
+      if(noExport.length)return {status:'failed',stage:'meta',reasons:noExport.map(m=>'B7 kipinde dışa aktarma fonksiyonu tanımsız yönetim verisi: '+m.name+' (ops/backup/scope.json)')};
+      const fnNames=[...scoped.map(t=>t.export),...metaPresent.map(m=>m.export),scope.guard_counts_function];
       notCallable=(await c.query(`select x from unnest($1::text[]) x where not coalesce((select has_function_privilege(current_user,p.oid,'EXECUTE')
         and has_schema_privilege(current_user,n.oid,'USAGE') from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
         where n.nspname=split_part(x,'.',1) and p.proname=split_part(x,'.',2) and p.pronargs=0),false)`,[fnNames])).rows.map(r=>r.x);

@@ -16,8 +16,8 @@
  *              sahibi olacak rolle (Supabase: postgres). DIRECT_SQL fonksiyon gövdeleriyle aynıdır; test (b8) aynı
  *              veritabanında iki kipin çıktısının birebir aynı olduğunu denetler. Tek kullanımlık belirteçler iki kipte de
  *              boş yazılır.
- * Yönetim verisi (scope.meta: cron.job, migration geçmişi) meta/<ad>.jsonl dosyalarına alınır; yalnız direct kipte (B7 için
- * dışa aktarma fonksiyonları ayrı iştir). */
+ * Yönetim verisi (scope.meta: cron.job, migration geçmişi) meta/<ad>.jsonl dosyalarına alınır: direct kipte DIRECT_SQL ile,
+ * functions kipinde scope.meta[].export fonksiyonlarıyla (supabase/migrations/20261201010000_backup_export_meta.sql). */
 'use strict';
 /** source.json'daki dosya adı güvenilmez: yalnız <klasör>/<şema>.<tablo>.jsonl (yol kaçışı yok). */
 const bundleRel=(f,dir)=>{if(typeof f!=='string'||!new RegExp('^'+dir+'/[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*\\.jsonl$').test(f))throw Error('paket dosya adı geçersiz');return f;};
@@ -30,8 +30,9 @@ const fileOf=t=>'B/'+t+'.jsonl';
 const metaFileOf=t=>'meta/'+t+'.jsonl';
 
 /** Tablo sorguları dışa aktarma fonksiyonlarının "return query" gövdeleriyle birebir aynıdır (tek sütun; kaynak:
- * supabase/migrations/20261118000000_backup_export.sql; test denetler). cron.job ve migration geçmişi yalnız bootstrap
- * kipinde okunur: yalnız ad/zaman/komut/veritabanı/kullanıcı/etkinlik ve sürüm/ad (SQL metni alınmaz). */
+ * supabase/migrations/20261118000000_backup_export.sql ve 20261201010000_backup_export_meta.sql; test denetler). cron.job ve
+ * migration geçmişinden yalnız ad/zaman/komut özeti/veritabanı/kullanıcı/etkinlik ve sürüm/ad alınır (komutun ve migration'ın
+ * SQL metni alınmaz). */
 const TOKEN_COLUMNS=['confirmation_token','recovery_token','email_change_token_new','email_change_token_current','reauthentication_token','phone_change_token'];
 const DIRECT_SQL={
   'auth.users':`select x.j || coalesce((select jsonb_object_agg(k,'') from unnest(array[${TOKEN_COLUMNS.map(c=>"'"+c+"'").join(',')}]) k where x.j ? k),'{}'::jsonb)
@@ -41,11 +42,18 @@ const DIRECT_SQL={
   'auth.schema_migrations':'select to_jsonb(t) from auth.schema_migrations t',
   'storage.buckets':'select to_jsonb(t) from storage.buckets t',
   'storage.objects':'select to_jsonb(t) from storage.objects t',
-  'cron.job':`select jsonb_build_object('jobname',j.jobname,'schedule',j.schedule,'command',j.command,'database',j.database,
-   'username',j.username,'active',j.active) from cron.job j order by j.jobname,j.jobid`,
+  'cron.job':`select jsonb_build_object('jobname',j.jobname,'schedule',j.schedule,
+   'command_sha256',encode(sha256(convert_to(btrim(regexp_replace(j.command,'[ \\t\\n\\r\\f\\v]+',' ','g'),' '),'UTF8')),'hex'),
+   'database',j.database,'username',j.username,'active',j.active) from cron.job j order by j.jobname,j.jobid`,
   'supabase_migrations.schema_migrations':`select jsonb_build_object('version',m.version,'name',m.name) from supabase_migrations.schema_migrations m order by m.version`
 };
 const directFrom=name=>`(${DIRECT_SQL[name]}) d(j)`;
+/** cron.job komutunun yedekteki tek izi: boşlukları (boşluk, sekme, satır sonu, \f, \v) tek boşluğa indirgenmiş ve
+ * baştan/sondan kırpılmış metnin UTF-8 SHA-256'sı (küçük harf hex). Ham komut hiçbir yedek dosyasına yazılmaz; komut
+ * repodaki migration'dan (restore-meta.cjs repoCronJobs) alınır ve bu özetle eşleştirilir. SQL karşılığı DIRECT_SQL
+ * ve 20261201010000_backup_export_meta.sql ile aynıdır (test her iki tarafı aynı girdilerle karşılaştırır). */
+const normCommand=s=>String(s).replace(/[ \t\n\r\f\v]+/g,' ').replace(/^ +| +$/g,'');
+const commandSha256=s=>sha256(Buffer.from(normCommand(s),'utf8'));
 const sourceSql=(t,mode)=>{
   if(mode==='direct'){if(!DIRECT_SQL[t.name])throw Error('doğrudan sorgu tanımlı değil: '+t.name);return `select j::text j from ${directFrom(t.name)}`;}
   return `select j::text j from ${qn(t.export)}() j`;
@@ -84,9 +92,11 @@ function inventoryProblems(scope,present){
   for(const t of have)if(!seen.has(t))reasons.push('envanterde olmayan tablo: '+t);
   return reasons;
 }
-/** Sayım fonksiyonunun saydığı liste (a1 testi fonksiyonla eşitliğini denetler) ve sayılması gereken bütün liste. */
-const coreGuardList=scope=>[...scope.excluded.guard_stop_if_rows,...scope.excluded.known_loss,...scope.guard_exact_zero,'pg_catalog.pg_largeobject_metadata'];
-const guardList=scope=>[...coreGuardList(scope),...(scope.excluded.guard_stop_if_rows_pending||[])];
+/** Sayım fonksiyonunun saydığı liste (a1 testi fonksiyonla eşitliğini denetler) ve sayılması gereken bütün liste.
+ * 20261201000000 migration'ından beri fonksiyon bekleyen listeyi de sayar: iki liste aynıdır. */
+const coreGuardList=scope=>[...scope.excluded.guard_stop_if_rows,...scope.excluded.known_loss,...scope.guard_exact_zero,'pg_catalog.pg_largeobject_metadata',
+  ...(scope.excluded.guard_stop_if_rows_pending||[])];
+const guardList=scope=>coreGuardList(scope);
 /** Sayım sonucundaki anahtar: sayım fonksiyonuyla aynı (pg_catalog tabloları şemasız). */
 const guardKey=t=>t.startsWith('pg_catalog.')?t.slice('pg_catalog.'.length):t;
 /** Kapsam dışı tabloların kesin sayıları, doğrudan (bootstrap): bütün liste; tablo yoksa anahtar yok. */
@@ -256,4 +266,4 @@ async function compareScope(db,{bundleDir,files}){
 }
 
 module.exports={scopeDDL,exportScope,exportMeta,readMeta,loadScope,compareScope,fileOf,metaFileOf,EXPORT_SETTINGS,DIRECT_SQL,directFrom,TOKEN_COLUMNS,
-  unclassifiedTables,inventoryProblems,classified,guardList,coreGuardList,guardKey,directGuardCounts,relExists};
+  unclassifiedTables,inventoryProblems,classified,guardList,coreGuardList,guardKey,directGuardCounts,relExists,normCommand,commandSha256};

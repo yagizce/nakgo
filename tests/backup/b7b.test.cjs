@@ -229,6 +229,8 @@ test('#125 senaryo yalıtımı ve V4–V8 (yerel PostgreSQL)',async t=>{
     const major=Number(/postgresql (\d+)/.exec(db.engine)[1]);
     const tool=await toolMajor('pg_dump',process.env.NAKGO_PG_BIN);
     const v8Skip=ageMissing()?'age yok':(!tool||tool<major)?`pg_dump ${tool} sunucudan (${major}) eski`:null;
+    // V8 bir B7 dökümüdür: kaynak, Production'daki Auth/Storage/Vault tablo kümesiyle (kapsam envanteri, 38) birebir olmalı.
+    await require('./prod-fixture.cjs').ensureProdInventory(db);
     await t.test('V8 temel senaryo: geçici anahtarlarla uçtan uca doğrulanmış yedek',async t2=>{
       if(v8Skip){if(process.env.NAKGO_REQUIRE_DUMP==='1')throw Error(v8Skip);t2.skip(v8Skip);return;}
       const store=new MemoryStore({lockDays:1,lockPrefixes:['db/']});

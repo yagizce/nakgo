@@ -3,6 +3,9 @@
 Bu belge B7-B canlı testlerinin **ne zaman geçmiş sayılacağını** tanımlar. Testlerin kendisi bu aşamada yapılmadı.
 
 Ortak kurallar:
+- V8 bir B7 dökümüdür ve kapsam envanteri denetimi her kipte uygulanır: geçici projenin `auth`, `storage`, `vault`
+  tablo kümesi `scope.json → coverage_inventory` (38) ile birebir değilse döküm `coverage` aşamasında durur. Bu bir
+  kod hatası değil Supabase sürüm farkıdır; liste yalnız incelemeli PR ile güncellenir.
 - Supabase testleri yalnız **geçici, ayrı bir Supabase projesinde** yapılır; production ve DEV'e dokunulmaz. R2 testleri
   yalnız **test kovasında** (K3) yapılır. Her ikisi ayrı onay ister.
 - Test verisi sentetiktir; gerçek kullanıcı verisi ya da gerçek yedek kullanılmaz.
@@ -50,7 +53,7 @@ Ortak kurallar:
 | | |
 |---|---|
 | Adım | Repo migration'ları (dahil `20261118000000_backup_export.sql`) uygulanır. `psql --single-transaction -v backup_password=… -v valid_until=… -f ops/backup/backup-role.sql`, `postgres` ile. |
-| Geçer | Betik hatasız biter. `nakgo_backup`: `rolbypassrls=true`, `rolsuper=false`, üyelik yok. 7 dışa aktarma fonksiyonunun sahibi `private` şemasının sahibi (`postgres`). `postgres`'in `rolbypassrls=true` olduğu kaydedilir. |
+| Geçer | Betik hatasız biter. `nakgo_backup`: `rolbypassrls=true`, `rolsuper=false`, üyelik yok. 9 dışa aktarma fonksiyonunun (sayım dahil) sahibi `private` şemasının sahibi (`postgres`). `postgres`'in `rolbypassrls=true` olduğu kaydedilir. |
 | Kalır | 42501 ya da başka hata; rol yarım oluşur; fonksiyon sahibi farklı. |
 | Dur | `postgres` BYPASSRLS veremiyor (supautils politikası) → yöntem yeniden değerlendirilir. |
 | Kanıt | Betik çıktısı, `pg_roles` ve `pg_proc` sorgu sonuçları. |
@@ -68,7 +71,7 @@ Ortak kurallar:
 | | |
 |---|---|
 | Adım | `privilege-audit` yedek rolüyle (`audit` + `evaluate`). Rolün USAGE'ı olan şemalar ve çağırabildiği bütün SECURITY DEFINER fonksiyonlar listelenir; [side-channels.md](side-channels.md) bölüm 3 ile karşılaştırılır. Kurulu uzantılar ve şemaları listelenir. |
-| Geçer | Karar `ok`. USAGE yalnız `public`, `private` (ve `pg_catalog`, `information_schema`). `network_function`, `read_outside_scope`, `export_function_changed`, `membership` yok. 7 fonksiyon `export_function_pinned`. |
+| Geçer | Karar `ok`. USAGE yalnız `public`, `private` (ve `pg_catalog`, `information_schema`). `network_function`, `read_outside_scope`, `export_function_changed`, `membership` yok. 9 fonksiyon `export_function_pinned`. |
 | Kalır | Muaf tutulamaz herhangi bir bulgu. |
 | Dur | `stop_waivable`: listelenen her fonksiyon tek tek incelenir; izin listesine yalnız incelemeli PR ile girer. K6 muafiyeti bu testte kullanılmaz. |
 | Kanıt | `evaluate` çıktısı (`audit_sha256` dahil), uzantı listesi. |

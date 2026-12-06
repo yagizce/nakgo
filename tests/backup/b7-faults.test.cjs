@@ -7,7 +7,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const {realPg,migratedDb,uniqueRole,dropRoles,finish}=require('./helpers.cjs');
-const {seed}=require('./fixtures.cjs');
+const {seed}=require('./fixtures.cjs');const {ensureProdInventory}=require('./prod-fixture.cjs');
 const s3mock=require('./s3-mock.cjs');
 const BR=require('../../tools/backup/backup-role.cjs');
 const {toolMajor}=require('../../tools/backup/dump.cjs');
@@ -203,6 +203,7 @@ test('hata altında boru hattı ve kurtarma tatbikatı (gerçek PostgreSQL)',asy
       t.skip(msg+'; CI bu testi PostgreSQL 17 istemcisiyle çalıştırır');return;
     }
     await seed(db);
+    await ensureProdInventory(db);// B7 kapsam envanteri (38 tablo)
     const password='test-only-'+role;
     await db.exec(BR.renderLiteral({role,password}));
     const conn={host:process.env.NAKGO_PG_HOST,port:Number(process.env.NAKGO_PG_PORT||5432),user:role,password,database:db.name};

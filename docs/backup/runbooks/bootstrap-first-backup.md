@@ -247,7 +247,7 @@ Sonra: kısa kod kâğıda; istek, ölçüm ve paket USB ile imza makinesine →
    zaman) ise 4. adımdaki prova başarılı olmadan Production'a migration uygulanmaz.
 4. **Kurtarma provası** (çevrim dışı makinede, kişisel veri içerir): `dr-fetch.cjs --dir <klasör> --manifest manual/manifests/… --require-request`
    → `age -d` → `migration-rehearsal.cjs --bundle … --report … --pg-install …` ([migration-rehearsal.md](migration-rehearsal.md)).
-5. Ancak prova başarılıysa, ayrı onayla bekleyen 20 migration Production'a uygulanır. Ardından `nakgo_backup` rolü
+5. Ancak prova başarılıysa, ayrı onayla bekleyen migration'lar (1.12.2026: 22) Production'a uygulanır. Ardından `nakgo_backup` rolü
    kurulur ve B7'nin normal yoluna geçilir ([../b7b-acceptance.md](../b7b-acceptance.md)).
 
 ## Kapsam envanteri
@@ -292,16 +292,24 @@ birinde ayrı ayrı ve birlikte satır varken yedeğin `guards` aşamasında, ta
 ## B7'ye geçmeden önce ayrı iş
 
 Bootstrap kipi `auth.instances`'ı, Storage yardımcı tablolarını (`scope.json → guard_stop_if_rows_pending`), zamanlanmış
-işleri ve migration geçmişini doğrudan okur. B7'nin yedek rolü bunları okuyamaz: sayım fonksiyonu bu tabloları saymaz
-ve yönetim verisi için dışa aktarma fonksiyonu yoktur. B7 kipi bu yüzden Production'da güvenli tarafta durur
-(`guards: sayılamadı` / `meta`). B7'ye geçmeden önce: sayım fonksiyonunu genişleten ve `cron.job` ile migration geçmişi
-için dışa aktarma fonksiyonları ekleyen bir migration, `export-functions.json` ve rol betiğinin yeniden üretilmesi ve
-korumalı `tests/backup/a1-privilege.test.cjs`'in (fonksiyon sayısı) incelemeli bakımı. Ayrı onay ister.
+işleri ve migration geçmişini doğrudan okur. B7'nin yedek rolü tabloları okuyamaz; kapsam dışı tabloların **sayısını**
+sayım fonksiyonundan alır. Sayım fonksiyonu bekleyen tabloları da sayar (`20261201000000_backup_guard_counts_pending.sql`,
+1.12.2026; `export-functions.json` ve korumalı a1 testi birlikte güncellendi). Production'a uygulanana kadar orada
+fonksiyonun eski tanımı geçerlidir ve B7 `guards: sayılamadı` ile durur. Yönetim verisi (`cron.job`, migration geçmişi)
+için dışa aktarma fonksiyonları `20261201010000_backup_export_meta.sql` ile eklendi (1.12.2026; rol betiği,
+`export-functions.json` ve korumalı a1 testi birlikte güncellendi). Production'a uygulanana kadar orada fonksiyonlar
+yoktur: rol betiği çalışmaz, B7/K6b `permissions` aşamasında durur.
 
-**Geçiş engeli (açık):** K6b/B7 kipi kapsam envanteri denetimini (`coverage_inventory`) uygulamaz; yalnız
-sınıflandırma denetimini yapar. Ayrıca B7'nin sayım fonksiyonu kova yaşam döngüsü tablolarını saymaz; Production'da
-var oldukları için K6b `guards: sayılamadı` ile durur. Envanter denetimi K6b yoluna eklenip test edilmeden ve sayım
-fonksiyonu genişletilmeden K6b/B7 etkinleştirilmez (zamanlanmış yedek ve [k6b-manual-dump.md](k6b-manual-dump.md) dahil).
+**Geçiş engeli (kod tarafı kapandı, 1.12.2026):** K6b/B7 kipi kapsam envanteri denetimini (`coverage_inventory`)
+bootstrap ile aynı aşamada uygular. Kalan önkoşullar Production tarafındadır: iki migration'ın (sayım ve yönetim verisi)
+ayrı onayla uygulanması, yedek rolünün kurulması ve gerçek bir Supabase projesinde doğrulama (G6–G11, V4–V8).
+**Yerel doğrulama sınırı:** bu değişikliklerin pg_dump gerektiren testleri PostgreSQL 17 istemci araçlarıyla henüz
+koşmadı (PostgreSQL 16 sunucu+istemciyle geçti; PostgreSQL 17 sunucusunda pg_dump olmayan testler geçti). CI'da
+PostgreSQL 17 ile geçmeden K6b/B7 etkinleştirilmez (zamanlanmış yedek ve [k6b-manual-dump.md](k6b-manual-dump.md) dahil).
+Migration'lar uygulanmadan önce (ayrı onayla, salt okunur): fonksiyon sahibinin (`postgres`) `cron.job`,
+`supabase_migrations.schema_migrations` ve kova yaşam döngüsü tablolarında `has_table_privilege(…,'SELECT')` ve bu
+tablolarda `row_security_active` sonucu. Bu değişiklikler araç paketi özetini (`toolset-hash.cjs`: araçlar, migration'lar,
+`scope.json`) değiştirir; güven çapası anahtar töreninde bu sürümden üretilmelidir.
 
 ## Bilinen sınırlar
 

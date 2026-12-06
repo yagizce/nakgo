@@ -98,12 +98,14 @@ fonksiyon) dayanır.
 ### F yönteminin bileşenleri
 - **Rol** (`ops/backup/backup-role.sql`): `login bypassrls noinherit connection limit 2`, üyelik yok;
   `public`/`private`'ta USAGE + bütün tablo/dizilerde SELECT; bu şemalarda çalıştıran rolün ileride oluşturacağı
-  tablolar için varsayılan SELECT; yalnız 7 fonksiyonda EXECUTE. Betik tek işlem olarak çalıştırılır.
-- **Fonksiyonlar** (`supabase/migrations/20261118000000_backup_export.sql`): `private` şemasında, sahibi migration'ı
+  tablolar için varsayılan SELECT; yalnız 9 fonksiyonda EXECUTE (1.12.2026: 7 → 9, yönetim verisi fonksiyonları). Betik tek işlem olarak çalıştırılır.
+- **Fonksiyonlar** (`supabase/migrations/20261118000000_backup_export.sql`; sayım listesi `20261201000000_…`, yönetim
+  verisi fonksiyonları `20261201010000_backup_export_meta.sql`): `private` şemasında, sahibi migration'ı
   uygulayan rol (Supabase: `postgres`), `security definer`, `stable`, PL/pgSQL, `search_path = pg_catalog, pg_temp`,
   parametresiz, dinamik SQL yok, yazma yok, PUBLIC/anon/authenticated/service_role'e kapalı. Kapsam tablosu başına bir
-  fonksiyon (`setof jsonb`) ve yalnız **sayı** döndüren bir koruma fonksiyonu. Oturum, yenileme belirteci ve diğer
-  geçici tablolar için fonksiyon **yoktur**.
+  fonksiyon (`setof jsonb`), yönetim verisi için iki fonksiyon (`cron.job`: ad, zaman, komut özeti — ham komut değil —, veritabanı, kullanıcı,
+  etkinlik; migration geçmişi: sürüm ve ad) ve yalnız **sayı** döndüren bir koruma fonksiyonu. Oturum, yenileme
+  belirteci ve diğer geçici tablolar için fonksiyon **yoktur**.
 - **Belirteç sütunları:** `auth.users`'taki tek kullanımlık belirteçler (`confirmation_token`, `recovery_token`,
   `email_change_token_*`, `reauthentication_token`, `phone_change_token`) boş metin olarak verilir. Geri yüklemeden sonra
   bekleyen e-posta onayı/parola sıfırlama bağlantıları geçersizdir; kullanıcı yeniden ister.
@@ -119,7 +121,8 @@ fonksiyon) dayanır.
   `auth.refresh_tokens` ve kapsam dışı hiçbir Auth/Storage/Vault tablosunu okuyamaz; okuyabilir hale gelirse A1 muaf
   tutulamaz biçimde durdurur.
 - Garanti değil: yedek rolünün parolası sızarsa saldırgan, kapsamdaki Auth verisini (parola özetleri, MFA sırları dahil)
-  ve bütün `public`/`private` verisini okuyabilir. Bu, yedeğin kendisiyle aynı içeriktir; önlemler: parola yalnız GitHub
+  ve bütün `public`/`private` verisini, ayrıca zamanlanmış işlerin adını, zamanını ve komut özetini (ham komut değil) ve migration adlarını okuyabilir. Bu,
+  yedeğin kendisiyle aynı içeriktir; önlemler: parola yalnız GitHub
   ortam gizlisinde, kısa `valid until`, bağlantı sınırı 2, şüphede hemen yenileme.
 - Garanti değil: Supabase'in gerçek ayrıcalık modeli (V4–V8). Yerel test bir taklittir.
 - `default_transaction_read_only` güvenlik sınırı değildir. Açık kaldığı sürece `lo_create` ve geçici tabloyu da engeller

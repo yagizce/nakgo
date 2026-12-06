@@ -47,6 +47,7 @@ R2 yaşam döngüsüyle silme → uygulama kapısıyla silme (D1); yasal kayıtl
 - [T8 referans ölçümü: ne kanıtlar, ne kanıtlamaz](backup/runbooks/reference-measurement.md)
 - [Bekleyen migration'ların geri yüklenmiş kopyada provası](backup/runbooks/migration-rehearsal.md)
 - [Saklama ve yasal kayıtlar](backup/runbooks/retention-legal.md)
+- [Yayın haftası: Supabase Pro yedeğiyle ilk güvenli yayın](backup/runbooks/pro-launch.md)
 
 ## Neden otomatik çözme yok
 Otomatik çözme gizli anahtarın CI'da durmasını gerektirir; CI'ı ele geçiren herkes bütün yedekleri okuyabilir. Bunun
@@ -87,6 +88,10 @@ denetimi "sözleşme dışı çalıştırma yetkisi" verir.
 7. Silmenin açılması (K3 kanıtı + K4 hukuk metni).
 
 ## İlk Production yedeği için gereken onaylar (B8, B7'den önce)
+**Güncel karar (6.12.2026):** ilk güvenli yayının yedeği Supabase Pro'nun günlük yedeğidir; Pro yayından 3–5 gün önce
+alınır ve bekleyen migration'lar o yedekten sonra uygulanır: [pro-launch.md](backup/runbooks/pro-launch.md). Aşağıdaki
+elle ilk yedek yolu (K9) silinmedi; Pro alınmazsa ya da Pro yedeği yetersiz kalırsa geçerlidir.
+
 Production Free planda; platform yedeği yok. Bekleyen migration'lar ve yedek rolü bu yedekten sonra gelir.
 1. B8 kodunun incelenip `nakgo/altyapi`'ye alınması (yerel PG17 ve CI yeşil).
 2. Anahtar töreni: en az A, B (age), K9 ve güven çapası; `recipients.txt`, `recipients_sha256`, `trusted_k9`,
@@ -98,7 +103,8 @@ Production Free planda; platform yedeği yok. Bekleyen migration'lar ve yedek ro
 5. Şifreli yedeğin iki çevrim dışı yerde saklanması.
 6. Gerçek yedeğin çevrim dışı makinede geri yükleme ve migration provası
    ([migration-rehearsal.md](backup/runbooks/migration-rehearsal.md)).
-7. Bekleyen 20 migration'ın Production'a uygulanması (prova raporuna bakılarak, ayrı karar).
-8. B7'ye geçiş öncesi ayrı iş: sayım fonksiyonunun `guard_stop_if_rows_pending` tablolarını sayması ve `cron.job` ile
-   migration geçmişi için dışa aktarma fonksiyonları (yeni migration + korumalı a1 testinin incelemeli bakımı). O zamana
-   kadar B7 kipi Production'da güvenli tarafta durur.
+7. Bekleyen migration'ların (1.12.2026: 22) Production'a uygulanması (prova raporuna bakılarak, ayrı karar).
+8. B7'ye geçiş öncesi kod işi 1.12.2026'da yapıldı: K6b/B7 yolunda kapsam envanteri denetimi, sayım fonksiyonunun
+   bekleyen tabloları sayması (`20261201000000_backup_guard_counts_pending.sql`) ve `cron.job` ile migration geçmişi için
+   dışa aktarma fonksiyonları (`20261201010000_backup_export_meta.sql`). Production'a uygulanana kadar B7 kipi orada
+   güvenli tarafta durur.

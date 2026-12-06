@@ -19,13 +19,12 @@
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const {readMeta}=require('./scope-export.cjs');
+const {readMeta,commandSha256}=require('./scope-export.cjs');
 const MM=require('./migration-match.cjs');
 const root=path.resolve(__dirname,'../..');
 
 const repoMigrations=(dir=path.join(root,'supabase/migrations'))=>fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort()
   .map(f=>({version:f.slice(0,14),file:f,sql:fs.readFileSync(path.join(dir,f),'utf8')}));
-const norm=s=>String(s).replace(/\s+/g,' ').trim();
 
 /** Migration'lardaki cron.schedule('ad','zaman',komut) çağrıları. Komut '...' ya da $etiket$...$etiket$ olabilir. */
 function repoCronJobs(list=repoMigrations()){
@@ -68,13 +67,17 @@ function cronStatus(jobs,{history=null,list=repoMigrations(),expected=null,alias
   if(!Array.isArray(jobs))return {ok:false,jobs:0,problems:['zamanlanmış iş listesi okunamadı']};
   const seen=new Set();
   for(const j of jobs){
-    if(!j||typeof j.jobname!=='string'||typeof j.schedule!=='string'||typeof j.command!=='string'){problems.push('geçersiz iş kaydı');continue;}
+    // Yedekte komutun ham metni YOKTUR (yalnız command_sha256). Ham "command" alanı taşıyan kayıt kabul edilmez.
+    // Alan kümesi tam olarak bu: ham komut ya da beklenmeyen alan taşıyan kayıt kabul edilmez.
+    if(!j||typeof j!=='object'||Object.keys(j).sort().join()!=='active,command_sha256,database,jobname,schedule,username'
+      ||typeof j.jobname!=='string'||typeof j.schedule!=='string'||typeof j.command_sha256!=='string'||!/^[0-9a-f]{64}$/.test(j.command_sha256)
+      ||typeof j.active!=='boolean'||(j.database!==null&&typeof j.database!=='string')||(j.username!==null&&typeof j.username!=='string')){problems.push('geçersiz iş kaydı');continue;}
     if(seen.has(j.jobname)){problems.push('yinelenen iş: '+nameOf(j.jobname));continue;}
     seen.add(j.jobname);
     const r=repo[j.jobname];
     if(!r){problems.push('repoda olmayan iş: '+nameOf(j.jobname));continue;}
     if(r.schedule!==j.schedule)problems.push(`zaman farklı: ${j.jobname} (beklenen ${r.schedule})`);
-    if(norm(r.command)!==norm(j.command))problems.push('komut farklı: '+j.jobname);
+    if(commandSha256(r.command)!==j.command_sha256)problems.push('komut farklı: '+j.jobname);
   }
   if(history||expected){
     for(const name of Object.keys(repo))if(!seen.has(name))problems.push('uygulanmış migration\'ın işi yedekte yok: '+name);
@@ -172,6 +175,7 @@ function renderRestoreSql(meta,{externalTriggers=[],list=repoMigrations(),expect
     for(const r of j){
       // Ad, zaman ve komut REPODAN (doğrulandı: yedektekiyle aynı); yedekten yalnız etkinlik.
       const d=repoJobs[r.jobname];
+      if(d.file)out.push(`-- ${r.jobname}: komut ve zaman ${d.file} dosyasından (yedekteki command_sha256 ile eşleşti).`);
       out.push(`select cron.schedule(${lit(r.jobname)},${lit(d.schedule)},${dollar(d.command)});`);
       out.push(`select cron.alter_job((select jobid from cron.job where jobname=${lit(r.jobname)}),active:=${r.active===true?'true':'false'});`);
     }

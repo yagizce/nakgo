@@ -69,8 +69,30 @@
    ]
   },
   {
+   "id": "private.nakgo_backup_cron_job()",
+   "src_sha256": "458137a384db530af8eeae1e9fdc8f55b7d59b14d24d5ec0d38d21b92d367378",
+   "lang": "plpgsql",
+   "secdef": true,
+   "volatility": "s",
+   "result": "SETOF jsonb",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ]
+  },
+  {
+   "id": "private.nakgo_backup_migration_history()",
+   "src_sha256": "f5032310b8422f4d6a237495ceadbe2684ee3d598e0658696c729f2be4423b50",
+   "lang": "plpgsql",
+   "secdef": true,
+   "volatility": "s",
+   "result": "SETOF jsonb",
+   "config": [
+    "search_path=pg_catalog, pg_temp"
+   ]
+  },
+  {
    "id": "private.nakgo_backup_guard_counts()",
-   "src_sha256": "bb94bdea880044b41822c9aec27a373ced19a72bf9dabfda6e3be6c588b89c76",
+   "src_sha256": "3d433c2bf61915e565048172c7d66dd404119ee28bb8b5184e63cdba2d91704e",
    "lang": "plpgsql",
    "secdef": true,
    "volatility": "s",

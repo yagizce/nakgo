@@ -669,7 +669,9 @@ function private.nakgo_backup_auth_identities() returns SETOF jsonb definer vol=
 function private.nakgo_backup_auth_mfa_factors() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=332bf3aea14bb3b43e2befe4a46755ac
 function private.nakgo_backup_auth_schema_migrations() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=670095e15fe730c4230caff7c4ec7018
 function private.nakgo_backup_auth_users() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=33e771b8859f05eaf539c9bbde2d1ad0
-function private.nakgo_backup_guard_counts() returns jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=f7d51f2cd377b21d7c7767f4bd89c058
+function private.nakgo_backup_cron_job() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=9dc15597ba0cfd2475b6c38e9dd7ec0d
+function private.nakgo_backup_guard_counts() returns jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=ec261ded47fc0322c7af6e7807db3811
+function private.nakgo_backup_migration_history() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=39be6c7b295aad050f8758c9978a161b
 function private.nakgo_backup_storage_buckets() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=1b6bc4003e21cf3240ef149f074d27e2
 function private.nakgo_backup_storage_objects() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=530e2c9e36b6c7a3c4740007094a53c1
 function private.queue_document_cleanup() returns trigger definer vol=v cfg=search_path="" body=6f37cf1717b4d03a40a20643ebc74051
