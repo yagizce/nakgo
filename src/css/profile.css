@@ -29,9 +29,9 @@
 .profile-tool.road-tool { min-height:76px; box-sizing:border-box; border:0; background-origin:border-box; }
 .road-tool b { overflow-wrap:anywhere; line-height:1.25; }
 .road-tool>svg:last-child { flex:none; }
-.profile-tool.fuel-tool { background:var(--gradient-accent); color:var(--on-accent); }
-.fuel-tool .profile-tool-icon { background:color-mix(in srgb,var(--on-accent) 12%,transparent); color:var(--on-accent); }
-.fuel-tool small { color:var(--on-accent); opacity:.82; }
+.profile-tool.fuel-tool { background:var(--gradient-brand-soft); color:var(--brand-ink); }
+.fuel-tool .profile-tool-icon { background:var(--tag-bg); color:var(--brand-ink); }
+.fuel-tool small { color:var(--mute); }
 .profile-cover+.profile-shortcuts { margin-top:12px; }
 .profile-group h2 { font-size:16px; margin:22px 2px 12px; }
 .profile-info { cursor:default; padding:16px; }

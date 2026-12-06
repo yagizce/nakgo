@@ -100,7 +100,7 @@ nav button[data-t=post] svg { box-sizing:border-box; width:32px; height:32px; ma
 .route-search .eyebrow { color:var(--on-brand); letter-spacing:1.2px; font-size:12px; }
 .route-search h2 { font-size:23px; line-height:1.2; margin:6px 0 14px; max-width:none; letter-spacing:-.7px; }
 .route-search h2 em { color:var(--on-brand); font-style:normal; }
-.route-fields { grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr); gap:4px; align-items:center; }
+.route-fields { grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); gap:4px; align-items:center; }
 .route-fields>div { background:var(--card); border-radius:15px; padding-top:7px; }
 .route-fields label { color:var(--mute); font-size:12px; margin:0 10px; }
 .route-fields select { background-color:var(--card); color:var(--ink); border:0; min-height:40px; padding:8px 28px 10px 10px; font-size:13px; border-radius:15px; }
