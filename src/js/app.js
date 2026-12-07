@@ -26,16 +26,35 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
     $("#main").scrollTop = 0;
 });
 
+// Hata takibi: yalnız kendi kodumuzun hataları, sayfa başına en çok 5 ve aynısı bir kez; sunucu Sentry'ye aktarır.
+const reportedErrors = new Set();
+function reportClientError(err, message, file, kind) {
+    try {
+        const msg = String(err?.message || message || err || "").slice(0, 500);
+        if (!msg || msg === "Script error." || /ResizeObserver loop/.test(msg)) return;
+        if (file && new URL(file, location.href).origin !== location.origin) return;
+        const key = kind + msg;
+        if (reportedErrors.has(key) || reportedErrors.size >= 5) return;
+        reportedErrors.add(key);
+        const body = JSON.stringify({type: err?.name || "Error", message: msg, stack: String(err?.stack || "").slice(0, 6000), url: location.href, kind,
+            surface: typeof ADMIN_HOST !== "undefined" && ADMIN_HOST ? "admin" : "web"});
+        fetch("/api/client-error", {method: "POST", headers: {"Content-Type": "application/json"}, body, keepalive: true, credentials: "same-origin"}).catch(() => {});
+    }
+    catch (e) { }
+}
+
 try {
     window.addEventListener("online", netUI);
     window.addEventListener("offline", netUI);
-    window.addEventListener("error", () => {
+    window.addEventListener("error", e => {
+        reportClientError(e.error, e.message, e.filename, "error");
         const t = Date.now();
         if (t - (window.__et || 0) > 4000) {
             window.__et = t;
             toast("Bir şeyler ters gitti. Sorun sürerse sayfayı yenile.");
         }
     });
+    window.addEventListener("unhandledrejection", e => reportClientError(e.reason, "", "", "rejection"));
 }
 catch (e) { }
 
