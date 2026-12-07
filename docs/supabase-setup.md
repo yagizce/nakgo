@@ -58,10 +58,20 @@ dosyaya, sohbete veya frontend'e eklenmez.
 
 İlk giriş yöntemi e-posta ve şifre olarak seçildi; telefon/SMS sonraki aşama.
 Projede Email sağlayıcısı ve Confirm email açık, anonymous sign-ins kapalı.
-Özel SMTP henüz bağlı değil. Supabase'in varsayılan e-posta hizmeti yalnız
-organizasyon üyelerine gönderim yapar ve düşük gönderim sınırı vardır;
-genel kullanıcı kaydı öncesinde özel SMTP kurulmalıdır. Kullanıcı doğrulamasını
-kapatmak bu sınırın çözümü değildir. Auth dönüş adresleri, test önizlemesinin
+Production'da özel SMTP bağlıdır (7 Aralık 2026'da panelden doğrulandı):
+Resend, `smtp.resend.com:465`, kullanıcı `resend`, gönderen
+`NakGo <noreply@auth.nakgolojistik.com>`. `auth.nakgolojistik.com` Resend'de
+AB bölgesinde (eu-west-1) doğrulanmıştır. Anahtar yalnız Supabase panelinde durur.
+Kayıt doğrulama, şifre sıfırlama ve e-posta değişikliği şablonları Türkçedir.
+Supabase e-posta sınırı saatte 30, Resend ücretsiz planı günde 100 e-postadır;
+açılış günü Resend Pro'ya geçip Supabase sınırı birlikte artırılmalıdır.
+Supabase'in varsayılan e-posta hizmetine dönülmemelidir: yalnız organizasyon
+üyelerine gönderir. Kullanıcı doğrulamasını kapatmak sınırların çözümü değildir.
+
+Destek adresi `destek@nakgolojistik.com`: gelen posta Cloudflare Email Routing ile
+yönlendirilir, giden posta `nakgolojistik.com` alan adıyla Resend üzerinden gider.
+İki alan adı ayrıdır; destek yazışmaları kimlik doğrulama e-postalarının
+itibarını etkilemez. Kök alan adında `_dmarc` kaydı gözlem modundadır (`p=none`). Auth dönüş adresleri, test önizlemesinin
 kesin adresi belli olduğunda yapılandırılmalı; geniş wildcard eklenmemelidir.
 
 ## Önizleme yapılandırması
