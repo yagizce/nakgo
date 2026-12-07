@@ -26,7 +26,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-9Yy1RL4gL6cZ4T5KrHIGitcdc+FgO4Ex3JFV2PgiklY=' 'sha256-7IU8fRN/gI+ESbVwFrk+eX15ya9Ig5dJqN7zCvWTctA=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-0wK49zts+wPXzxLKZyT4vnxCjmw/EepNu2I48kNb1vo=' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+          "value": "default-src 'self'; script-src 'self' 'sha256-9Yy1RL4gL6cZ4T5KrHIGitcdc+FgO4Ex3JFV2PgiklY=' 'sha256-gKyFZtdXkIpBxY7gNrQO7CyPRVdv6OppiBZcvZuQ/Cw=' https://cdn.jsdelivr.net; style-src 'self' 'sha256-0wK49zts+wPXzxLKZyT4vnxCjmw/EepNu2I48kNb1vo=' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         }
       ]
     },
