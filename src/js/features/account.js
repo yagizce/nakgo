@@ -260,8 +260,18 @@ function setCar(patch) {
 // Şikayet, engelleme, yardım ve sık sorulan sorular.
 
 function openReport(kind, id) {
-    if(nakgoMarket.locked())return nakgoMarket.pending();
     const B = $("#sheetBody");
+    // Gerçek hesaplarda şikâyet kuyruğu gelene kadar şikâyet destek e-postasıyla iletilir; cihazda saklanıp kaybolmaz.
+    if (nakgoMarket.active()) {
+        const subject = `Şikayet: ${kind === "u" ? "kullanıcı" : "ilan"} #${String(id)}`;
+        const body = `${kind === "u" ? "Kullanıcı" : "İlan"} numarası: ${String(id)}\nŞikayet sebebi:\nAçıklama:\n`;
+        B.dataset.k = "";
+        B.innerHTML = `<b class="u-fs19">Şikayet et</b><p class="u-fs13-mute-m8_0">Şikayetini ${kind === "u" ? "kullanıcı" : "ilan"} numarasıyla birlikte <b>${esc(SUPPORT_MAIL)}</b> adresine yaz. Ekibimiz inceleyip gerekirse ilanı kaldırır.</p><a class="btn u-block-tac-tdn" id="rg" href="mailto:${esc(SUPPORT_MAIL)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">E-postayla şikayet et</a><button class="btn alt" id="close">Vazgeç</button>`;
+        $("#close").onclick = closeSheet;
+        $("#sheet").classList.add("open");
+        return;
+    }
+    if(nakgoMarket.locked())return nakgoMarket.pending();
     B.dataset.k = "";
     B.innerHTML = `<b class="u-fs19">Şikayet et</b><label>Sebep</label><select id="rr">${["Sahte ilan", "Dolandırıcılık şüphesi", "Uygunsuz içerik", "Yanlış bilgi", "Diğer"].map(x => `<option>${x}</option>`).join("")}</select><label>Açıklama (isteğe bağlı)</label><input id="rn" maxlength="200" placeholder="Ne oldu?"><button class="btn" id="rg">Gönder</button><button class="btn alt" id="close">Vazgeç</button>`;
     $("#rg").onclick = () => {
