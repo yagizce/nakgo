@@ -4093,7 +4093,7 @@ const nakgoMarket = (() => {
         if(guestMode)return '<p class="demo-note" role="status">'+(error?esc(error):'İlanları herkes görebilir. Aramak, WhatsApp\'tan iletişim kurmak ve ilan vermek için ücretsiz kayıt ol.')+'</p>'+
             '<div class="chips"><button class="chip" id="market-signin">Kayıt ol / Giriş yap</button><button class="chip" id="market-refresh" '+(busy?'disabled':'')+'>İlanları yenile</button>'+(feedMore?'<button class="chip" id="market-more" '+(busy?'disabled':'')+'>Daha fazla ilan yükle</button>':'')+'</div>';
         if(!active())return '';
-        return '<p class="demo-note" role="status">'+(error?esc(error):'İlanların, fotoğrafların, kayıtlı ilanların, rota alarmların ve mesajların hesabında saklanır.')+'</p>'+
+        return '<p class="demo-note" role="status">'+(error?esc(error):'İlanların, fotoğrafların, kayıtlı ilanların ve rota alarmların hesabında saklanır.')+'</p>'+
             '<div class="chips"><button class="chip" id="market-refresh" '+(busy?'disabled':'')+'>İlanları yenile</button>'+((feedMore||ownMore)?'<button class="chip" id="market-more" '+(busy?'disabled':'')+'>Daha fazla ilan yükle</button>':'')+'</div>';
     }
     return {active,guest,locked,requireAccount,token,sync,refresh,create,update,pending,controls,mapped};
@@ -5025,8 +5025,18 @@ function setCar(patch) {
 // Şikayet, engelleme, yardım ve sık sorulan sorular.
 
 function openReport(kind, id) {
-    if(nakgoMarket.locked())return nakgoMarket.pending();
     const B = $("#sheetBody");
+    // Gerçek hesaplarda şikâyet kuyruğu gelene kadar şikâyet destek e-postasıyla iletilir; cihazda saklanıp kaybolmaz.
+    if (nakgoMarket.active()) {
+        const subject = `Şikayet: ${kind === "u" ? "kullanıcı" : "ilan"} #${String(id)}`;
+        const body = `${kind === "u" ? "Kullanıcı" : "İlan"} numarası: ${String(id)}\nŞikayet sebebi:\nAçıklama:\n`;
+        B.dataset.k = "";
+        B.innerHTML = `<b class="u-fs19">Şikayet et</b><p class="u-fs13-mute-m8_0">Şikayetini ${kind === "u" ? "kullanıcı" : "ilan"} numarasıyla birlikte <b>${esc(SUPPORT_MAIL)}</b> adresine yaz. Ekibimiz inceleyip gerekirse ilanı kaldırır.</p><a class="btn u-block-tac-tdn" id="rg" href="mailto:${esc(SUPPORT_MAIL)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">E-postayla şikayet et</a><button class="btn alt" id="close">Vazgeç</button>`;
+        $("#close").onclick = closeSheet;
+        $("#sheet").classList.add("open");
+        return;
+    }
+    if(nakgoMarket.locked())return nakgoMarket.pending();
     B.dataset.k = "";
     B.innerHTML = `<b class="u-fs19">Şikayet et</b><label>Sebep</label><select id="rr">${["Sahte ilan", "Dolandırıcılık şüphesi", "Uygunsuz içerik", "Yanlış bilgi", "Diğer"].map(x => `<option>${x}</option>`).join("")}</select><label>Açıklama (isteğe bağlı)</label><input id="rn" maxlength="200" placeholder="Ne oldu?"><button class="btn" id="rg">Gönder</button><button class="btn alt" id="close">Vazgeç</button>`;
     $("#rg").onclick = () => {
@@ -6282,7 +6292,7 @@ function renderProfile(main) {
     main.innerHTML=`${profileIdentityHTML(own.length,name)}${profile && !nakgoMarket.active() ? '<p class="demo-note"><b>Test ortamı</b> · Profil ve iletişim hesabında saklanır. İlanlar ve diğer işlemler cihazdaki demodur.</p>' : guest ? '' : demoNotice()}${profileToolsHTML()}
         <div class="profile-grid">
             ${ownSections}
-            <section class="profile-group"><h2>Üyelik ve destek</h2>${authCardHTML()}${guest?'':premCard()}
+            <section class="profile-group"><h2>Üyelik ve destek</h2>${authCardHTML()}${guest||nakgoMarket.active()?'':premCard()}
                 <details class="profile-panel"><summary>Güvenlik ve destek</summary>${reportsCard()}${blockedCard()}${installCard()}${helpCard()}</details>
             </section>
         </div>`;
