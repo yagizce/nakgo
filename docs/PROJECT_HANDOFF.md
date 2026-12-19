@@ -7,6 +7,12 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ## 1. Güncel durum ve tamamlanan kabul
 
+### 19 Aralık 2026 · PR #190 (taslak)
+
+- SMS beklemede. [Telefon geçişi](phone-transition.md) ve DEV dosyaları ayrı. Misafir sorgusu için anonim erişim henüz onaylanmadı.
+- DEV arşiv dalındaki `content_redacted_at` ile main'deki `redacted_at` farklı. DEV'de 30 gün kuralı, main'de kapanıştan sonra 8 gün ve saklama istisnaları var. İki zinciri üst üste uygulamayın. Otomatik temizliği açmadan önce süre kararını ve korunan kayıtları doğrulayın.
+- [#180](https://github.com/yagizce/nakgo/pull/180) ayrı yedekleme denemesidir. CI provası gerçek ortam yedeği sayılmaz. Production değişmedi.
+
 ### 16 Kasım 2026 güncellemesi (ilan ekranı tasarımı)
 
 | Konu | 16 Kasım 2026 durumu |

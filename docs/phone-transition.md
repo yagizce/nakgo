@@ -1,5 +1,7 @@
 # Telefonla giriş geçişi
 
+SMS çalışması beklemede. Telefonla pazar erişimi değişikliği `ops/release/20261218181920_verified_phone_marketplace.sql` içinde inceleme için tutuluyor. Aktif migration zincirine dahil değildir. Yeniden ele alınırken güvenilir test şemasında Auth alanlarını ve anonim kullanıcı reddini ayrı inceleyin. DEV provası gerçek kod göndermez.
+
 18 Aralık 2026 • Yalnız nakgo-dev üzerinde 20261218184559 uygulandı ([SQL](../ops/dev/archive-phone.sql)). Şifreli yedeğin yerel provasında 73 tablo, 72 yabancı anahtar ve geri alma doğrulandı. Mevcut ilan içeriği ve RLS değişmedi. Arşiv dalında ana zincirin tonaj ve telefon dosyalarını tekrar çalıştırmayın. İki parametreli iletişim çağrısı mevcut izinli işleme gider, tıklama saymaz. DEV'de misafir listeleme RPC'si yok. Anonim erişim ayrıca değerlendirilmeli. İstemci henüz yayımlanmadı. Gerçek SMS ve Production işlemi yapılmadı.
 
 1. DEV'de Supabase telefon doğrulaması, SMS sağlayıcısı, 6 haneli kod, kötüye kullanım ve harcama sınırlarını ayarla. Otomatik telefon onayı kapalı olsun. Geçiş boyunca sunucuda yeni kullanıcı kaydını sınırla.
