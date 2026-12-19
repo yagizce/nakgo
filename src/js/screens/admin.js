@@ -55,12 +55,22 @@ const adminIcons={overview:'<path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/>',live
     moderation:'<path d="M12 4 5 7v5c0 4 3 6.7 7 8 4-1.3 7-4 7-8V7z"/><path d="m9 12 2 2 4-4"/>',archive:'<path d="M4 5h16v4H4zM5.5 9v10h13V9"/><path d="M10 13h4"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
     refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'};
 const adminIcon=name=>'<svg class="adm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+adminIcons[name]+'</svg>';
+function smsBalanceHTML(data) {
+    const n=data?.remaining;
+    if(!Number.isSafeInteger(n)||n<0||data.capacity!==5000)
+        return '<p role="status" class="adm-pill mute">SMS bakiyesi alınamadı</p>';
+    const level=n<=500?'bad':n<=1000?'warn':'ok';
+    const notice=n===0?'Gönderim bakiyesi tükendi':n<=500?'Kritik · %10 veya altı':n<=1000?'Düşük · %20 veya altı':'Normal';
+    return '<p role="'+(level==='ok'?'status':'alert')+'" class="adm-pill '+level+'">SMS · Kalan '+n.toLocaleString('tr-TR')+' / 5.000 · '+notice+'</p>';
+}
+
 async function openAdminPanel() {
     if(!nakgoMarket.active())return;
     const generation=++adminPanelGeneration,account=nakgoMarket.token(), body=$('#sheetBody');
     const host=typeof ADMIN_HOST!=='undefined'&&ADMIN_HOST;
     let section='overview',offset=0,search='',filter='',request=0,stats=null,rows=[],more=false,selected=0,panel=null,period='day';
     // query: birleşik filtreler (sunucuda doğrulanır). checked: toplu işlem için seçili ilanlar (yalnız bu sayfa).
+    let smsStatus='';
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
     let live=null,liveKind='',liveSide='from',liveTimer=0,liveStale=false,liveDark=false;
@@ -465,7 +475,7 @@ async function openAdminPanel() {
         if(panel&&panel.mode==='confirm')side=panel.html;
         else if(row&&(panel||wide))side=detail(row,selected);
         const summary=section==='overview'?summaryCard():'',detailHTML=side?'<aside class="adm-detail'+(panel?' open':'')+'" aria-label="Kayıt ayrıntısı">'+side+'</aside>':'';
-        frame(kpis()+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side||summary?' has-detail':'')+'">'+listCard()+(summary?'<div class="adm-side">'+summary+detailHTML+'</div>':detailHTML)+'</div>',true);
+        frame((section==='overview'?smsStatus:'')+kpis()+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side||summary?' has-detail':'')+'">'+listCard()+(summary?'<div class="adm-side">'+summary+detailHTML+'</div>':detailHTML)+'</div>',true);
     }
     function statsQuery(){return range.days?{from:addDays(isoToday(),-(range.days-1)),to:isoToday()}:{from:range.from,to:range.to||isoToday()};}
     async function load(){
@@ -481,9 +491,19 @@ async function openAdminPanel() {
         }
         if(!stats)frame('<h1>Yönetici paneli</h1><p role="status">Yönetici erişimi kontrol ediliyor…</p>');
         try{
+            const devBalance = section==='overview' && host && nakgoAuth.snapshot().smsBalance;
+            if(devBalance){
+                smsStatus='';
+                nakgoAuth.smsBalance().catch(()=>null).then(value=>{
+                    if(!valid()||ticket!==request||section!=='overview')return;
+                    smsStatus=smsBalanceHTML(value);
+                    if(stats&&!panel)render();
+                    else if($('#sms-admin-status'))$('#sms-admin-status').innerHTML=smsStatus;
+                });
+            }
             const overview=await nakgoAuth.adminPage('overview',0,'','');
             if(!valid()||ticket!==request)return;
-            const listSection=section==='overview'?'listings':section,listQuery=section==='stats'?statsQuery():section==='overview'?{recent:'24h'}:section==='archive'?null:query;
+            const listSection=section==='overview'?'listings':section,listQuery=section==='stats'?statsQuery():section==='overview'?(devBalance?null:{recent:'24h'}):section==='archive'?null:query;
             const list=await nakgoAuth.adminPage(listSection,section==='overview'||section==='stats'?0:offset,section==='users'||section==='listings'?search:'',section==='users'||section==='moderation'||section==='archive'?filter:'',listQuery);
             if(!valid()||ticket!==request)return;
             let extra=null;
@@ -491,12 +511,12 @@ async function openAdminPanel() {
             if(section==='archive'){const r=await nakgoAuth.adminPage('retention',0,'');if(!valid()||ticket!==request)return;retention=r&&typeof r==='object'&&!Array.isArray(r)?r:{};}
             stats=overview&&typeof overview==='object'?overview:{};
             insights=extra&&typeof extra==='object'?extra:null;
-            const all=Array.isArray(list)?list:[];
+            const all=Array.isArray(list)?(devBalance ? list.filter(row=>Date.parse(row.created_at)>=Date.now()-86400000) : list):[];
             rows=section==='stats'?all:all.slice(0,20);more=section!=='stats'&&all.length>20;
             if(selected>=rows.length)selected=0;
             history.clear();
             panel=null;render();
-        }catch(error){if(valid()&&ticket===request){stats=null;frame('<h1>Panel açılamadı</h1><p role="alert">Yönetici paneli açılamadı. Yetkini ve bağlantını kontrol et.</p><button class="adm-login-submit" id="admin-retry" type="button">Tekrar dene</button>');$('#admin-retry').onclick=load;}}
+        }catch(error){if(valid()&&ticket===request){stats=null;frame('<h1>Panel açılamadı</h1><p role="alert">Yönetici paneli açılamadı. Yetkini ve bağlantını kontrol et.</p><div id="sms-admin-status">'+(section==='overview'?smsStatus:'')+'</div><button class="adm-login-submit" id="admin-retry" type="button">Tekrar dene</button>');$('#admin-retry').onclick=load;}}
     }
     // Toplu kaldırma: tek gerekçe, ilanlar sırayla tek tek işlenir; her biri ayrı denetim kaydı bırakır.
     function bulkRemove(){

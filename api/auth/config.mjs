@@ -9,7 +9,13 @@ export function publicAuthConfig(env) {
         !/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publishableKey)) return null;
     // A copied DEV variable cannot connect a production release to DEV; previews cannot use PROD.
     if (production !== (url === PRODUCTION_SUPABASE_URL)) return null;
-    return {enabled:true,url,publishableKey,marketplaceEnabled:true};
+    // Enable linking before switching sign-in. Never introduce a new login method on production here.
+    const mode = env.NAKGO_PHONE_AUTH;
+    const phoneAuth = !production && url === 'https://axkotffqrsddbrazhcwj.supabase.co' &&
+        ['link','sms','sms-register'].includes(mode) ? {phoneAuth:mode} : {};
+    const balance = env.VERCEL_ENV==='preview' && url==='https://axkotffqrsddbrazhcwj.supabase.co' &&
+        env.NAKGO_SMS_BALANCE==='dev' ? {smsBalance:true} : {};
+    return {enabled:true,url,publishableKey,marketplaceEnabled:true,...phoneAuth,...balance};
 }
 
 export default function handler(req, res) {

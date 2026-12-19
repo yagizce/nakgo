@@ -8,9 +8,9 @@
 const alertRoute = a => (a.from_city || "Her yer") + " → " + (a.to_city || "Her yer");
 function notifs() {
     if (nakgoMarket.active())
-        return nakgoAlerts.matches().map(m => ({ k: "r" + m.alert.id + "_" + m.listing.remoteId, fresh: m.fresh, t: "Alarm: " + alertRoute(m.alert) + (m.alert.kind === "truck" ? " yeni boş araç" : " yeni yük"), s: m.listing.from + " → " + m.listing.to + " · " + (m.alert.kind === "truck" ? m.listing.veh + " · " + m.listing.cap + " ton boş" : (m.listing.cargo || "Yük") + " · " + m.listing.ton + " ton"), tab: "list", mode: m.alert.kind }));
+        return nakgoAlerts.matches().map(m => ({ k: "r" + m.alert.id + "_" + m.listing.remoteId, fresh: m.fresh, t: "Alarm: " + alertRoute(m.alert) + (m.alert.kind === "truck" ? " yeni boş araç" : " yeni yük"), s: m.listing.from + " → " + m.listing.to + " · " + (m.alert.kind === "truck" ? m.listing.veh + " · " + m.listing.cap + " ton boş" : (m.listing.cargo || "Yük") + tonSuffix(m.listing.ton)), tab: "list", mode: m.alert.kind }));
     const a = [];
-    alerts.forEach(al => loads.filter(l => availableListing(l) && (!al.from || l.from === al.from) && (!al.to || l.to === al.to) && (!al.veh || l.veh === al.veh) && !(l.uid && l.uid === me)).forEach(l => a.push({ k: "a" + al.id + "_" + l.id, t: "Alarm: " + (al.from || "Her yer") + " → " + (al.to || "Her yer") + " yeni yük", s: l.cargo + " · " + l.ton + " ton", tab: "list" })));
+    alerts.forEach(al => loads.filter(l => availableListing(l) && (!al.from || l.from === al.from) && (!al.to || l.to === al.to) && (!al.veh || l.veh === al.veh) && !(l.uid && l.uid === me)).forEach(l => a.push({ k: "a" + al.id + "_" + l.id, t: "Alarm: " + (al.from || "Her yer") + " → " + (al.to || "Her yer") + " yeni yük", s: l.cargo + tonSuffix(l.ton), tab: "list" })));
     return a;
 }
 

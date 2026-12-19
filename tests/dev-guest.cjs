@@ -1,0 +1,28 @@
+const {PGlite}=require('@electric-sql/pglite'),fs=require('fs'),assert=require('node:assert/strict');
+(async()=>{const db=new PGlite();
+await db.exec(`create role anon;create role authenticated;create schema private;
+create function private.account_suspended(bigint) returns boolean language sql as $$select $1=9$$;
+create table private.listing_moderation(listing_id bigint,removed boolean);
+create table private.wa_drafts(listing_id bigint,status text,source_id bigint);
+create table private.wa_sources(id bigint,message_id bigint);
+create table private.wa_publication_permissions(message_id bigint,contact_phone text,active boolean,valid_until timestamptz);
+create table public.listings(id bigint,kind text default 'load',from_city text,to_city text,vehicle text,body text,amount numeric,available_on date,available_until date,available_time text,loading_text text default 'private',status text default 'active',published_at timestamptz default now(),expires_at timestamptz default now()+interval '6 hours',owner_id bigint default 1,contact_consent boolean default true,contact_phone text default 'private',content_redacted_at timestamptz);
+insert into public.listings(id) select generate_series(1,12);
+update public.listings set published_at=now()-interval '6 hours' where id=2;
+update public.listings set expires_at=now() where id=3;
+update public.listings set status='archived' where id=4;
+update public.listings set contact_consent=false where id=5;
+update public.listings set owner_id=9 where id=6;
+insert into private.listing_moderation values(7,true);
+update public.listings set published_at=now()+interval '1 hour' where id=8;
+insert into private.wa_drafts values(9,'published',9),(10,'published',10);
+insert into private.wa_sources values(10,10);
+insert into private.wa_publication_permissions values(10,'private',true,now()+interval '1 hour');
+update public.listings set content_redacted_at=now() where id=11;
+update public.listings set loading_text=null,available_on=current_date-2 where id=12;`);
+await db.exec(fs.readFileSync('ops/dev/guest-listings.sql','utf8'));await db.exec('set role anon');
+const rows=(await db.query('select * from public.nakgo_public_listings()')).rows;
+assert.deepEqual(rows.map(x=>x.id),[10,1]);assert(!JSON.stringify(rows).includes('private'));
+assert.equal((await db.query('select * from public.nakgo_public_listings(10)')).rows.length,1);
+await assert.rejects(db.exec('select * from public.listings'),{code:'42501'});
+console.log('guest ACL, pagination, projection, 12 states OK');await db.close()})().catch(e=>{console.error(e.message);process.exitCode=1})
