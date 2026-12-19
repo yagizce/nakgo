@@ -30,8 +30,11 @@ const root=path.resolve(__dirname,'..');
  const conflictMigration='20261118120000_admin_moderate_conflict.sql';
  const migrations=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
  assert.ok(migrations.includes(conflictMigration),'missing conflict migration');
+ const guestMigration='20261219140000_guest_privacy.sql';
  for(const f of migrations){
   const sql=fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8');
+  if(f===guestMigration)assert.equal(require('node:crypto').createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'),
+   '38c0df8200c7de02a578193db96d53a581cd0dc3c81dfd8c2e99b845c9743eb4','unreviewed guest projection');
   if(f===conflictMigration)assert.equal(require('node:crypto').createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'),
    'a8a38b0d815042289f677885bc721e047d40010c4ef51b94115105f042c19c4d','unreviewed conflict migration');
   await db.exec(sql);
@@ -97,6 +100,7 @@ const root=path.resolve(__dirname,'..');
   (select count(*) from private.admin_members where active) active_admins`))[0]);
  for(const fixture of fs.readdirSync(path.join(root,'supabase/tests')).filter(f=>f.endsWith('.sql')).sort()){
   await db.exec('reset role');await query("select set_config('request.jwt.claim.sub','',false)");
+  await query("select set_config('nakgo.test_guest_privacy',$1,false)",[migrations.includes(guestMigration)?'on':'off']);
   const before=await inventory();
   try{await db.exec(fs.readFileSync(path.join(root,'supabase/tests',fixture),'utf8'));}
   catch(error){await db.exec('rollback;reset role').catch(()=>{});throw Error(fixture+': '+error.message,{cause:error});}

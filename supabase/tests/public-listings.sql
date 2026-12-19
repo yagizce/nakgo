@@ -6,7 +6,7 @@ insert into auth.users(id,email_confirmed_at) values(current_setting('nakgo.test
 select set_config('request.jwt.claim.sub',current_setting('nakgo.test_a'),true);
 set local role authenticated;
 insert into public.listings(kind,from_city,to_city,vehicle,body,amount,cargo,owner_label,note,image_data,loading_text)
- values('load','İstanbul','Ankara','Tır','Tenteli',22,'Test yük','Test A Kişisel Ad','Not: 05000000000','','bugün')
+ values('load','İstanbul','Ankara','Tır','Tenteli',22,case when current_setting('nakgo.test_guest_privacy',true)='on' then 'Kişisel 05000000000' else 'Test yük' end,'Test A Kişisel Ad','Not: 05000000000','','bugün')
  returning set_config('nakgo.open_load',id::text,true);
 insert into public.listings(kind,from_city,to_city,vehicle,body,amount,owner_label,available_on)
  values('truck','Ankara','İzmir','Kamyon','Kapalı kasa',10,'Test A',(now() at time zone 'Europe/Istanbul')::date)
@@ -43,7 +43,9 @@ begin
  if r.j ?| array['owner_id','owner_label','note','image_data','contact_phone','updated_at'] then
   raise exception 'FAIL private column exposed: %',r.j; end if;
  if r.j::text like '%05000000000%' or r.j::text like '%Kişisel%' then raise exception 'FAIL personal text exposed'; end if;
- if r.j->>'loading_text'<>'bugün' or r.j->>'cargo'<>'Test yük' then raise exception 'FAIL listing facts missing'; end if;
+ if r.j->>'loading_text' is distinct from 'bugün' or r.j->'items' is distinct from '[]'::jsonb
+    or r.j->>'cargo' is distinct from (case when current_setting('nakgo.test_guest_privacy',true)='on' then 'Yük' else 'Test yük' end)
+ then raise exception 'FAIL listing facts missing'; end if;
  if exists(select 1 from public.nakgo_public_listings(current_setting('nakgo.open_truck')::bigint) p
   where p.id>=current_setting('nakgo.open_truck')::bigint) then raise exception 'FAIL cursor'; end if;
 end $$;
