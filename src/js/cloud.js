@@ -170,7 +170,14 @@ const nakgoAuth = (() => {
     let booting = typeof location !== 'undefined' && location.protocol !== 'file:';
     const endBoot = () => { if (!booting) return; booting = false; if (typeof render === 'function') render(); };
     const snapshot = () => ({...state, user:state.user ? {...state.user} : null, profile:state.profile ? {...state.profile} : null});
-    const changed = () => { if (typeof nakgoMarket !== 'undefined') nakgoMarket.sync(snapshot()); if (tab === 'me' || tab === 'own' || (typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST)) render(); };
+    // Hesaptaki tür (Yük sahibi/Taşıyıcı) cihazdaki tanıtım seçimine üstün gelir; ilan formu kendi seçilmiş türünü korur.
+    const syncRole = () => {
+        const type = state.profile?.account_type;
+        if (!['owner','carrier'].includes(type) || typeof role === 'undefined' || role === type) return;
+        role = type;
+        try { localStorage.setItem('yy-role', type); if (!localStorage.getItem('ng-post-mode')) postMode = type === 'owner' ? 'load' : 'truck'; } catch {}
+    };
+    const changed = () => { syncRole(); if (typeof nakgoMarket !== 'undefined') nakgoMarket.sync(snapshot()); if (tab === 'me' || tab === 'own' || (typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST)) render(); };
     const message = error => ({
         invalid_credentials:'E-posta veya şifre doğru değil.',
         wrong_current_password:'Mevcut şifren doğru değil.',
@@ -818,7 +825,7 @@ const nakgoMarket = (() => {
         if(guestMode)return '<p class="demo-note" role="status">'+(error?esc(error):'İlanları herkes görebilir. Aramak, WhatsApp\'tan iletişim kurmak ve ilan vermek için ücretsiz kayıt ol.')+'</p>'+
             '<div class="chips"><button class="chip" id="market-signin">Kayıt ol / Giriş yap</button><button class="chip" id="market-refresh" '+(busy?'disabled':'')+'>İlanları yenile</button>'+(feedMore?'<button class="chip" id="market-more" '+(busy?'disabled':'')+'>Daha fazla ilan yükle</button>':'')+'</div>';
         if(!active())return '';
-        return '<p class="demo-note" role="status">'+(error?esc(error):'İlanların, fotoğrafların, kayıtlı ilanların, rota alarmların ve mesajların hesabında saklanır.')+'</p>'+
+        return '<p class="demo-note" role="status">'+(error?esc(error):'İlanların, fotoğrafların, kayıtlı ilanların ve rota alarmların hesabında saklanır.')+'</p>'+
             '<div class="chips"><button class="chip" id="market-refresh" '+(busy?'disabled':'')+'>İlanları yenile</button>'+((feedMore||ownMore)?'<button class="chip" id="market-more" '+(busy?'disabled':'')+'>Daha fazla ilan yükle</button>':'')+'</div>';
     }
     return {active,guest,locked,requireAccount,token,sync,refresh,visibilityChanged,create,update,pending,controls,mapped};

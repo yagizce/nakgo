@@ -79,7 +79,9 @@ async function openAdminPanel() {
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
     let live=null,liveKind='',liveSide='from',liveTimer=0,liveStale=false,liveDark=false;
-    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';}catch{}
+    // Diğer bölümlerin koyu görünümü üst çubuktaki düğmeyle seçilir; Canlı sayfanın kendi düğmesi ayrı kalır.
+    let dark=false,shown='';
+    try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';dark=localStorage.getItem('nakgo-admin-dark')==='1';}catch{}
     const history=new Map();
     const titles=Object.fromEntries(adminNav.flatMap(([,items])=>items));
     const groupOf=key=>adminNav.find(([,items])=>items.some(([k])=>k===key));
@@ -127,16 +129,21 @@ async function openAdminPanel() {
                 '<button class="adm-login-google" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat')+'</button></section></div>';
             $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;return;
         }
+        // Aynı bölümde yeniden çizimde kaydırma konumu korunur; Görüntüle veya seçim listeyi başa atmaz.
+        const keep=shown===section?body.scrollTop:0,isDark=section==='live'?liveDark:dark;shown=section;
+        if(typeof document!=='undefined')document.documentElement.classList.toggle('admin-dark',isDark);
         const navBtn=([key,label])=>'<button class="adm-nav-btn" data-admin-section="'+key+'" aria-label="'+label+'" aria-pressed="'+(section===key)+'">'+adminIcon(key)+'<span class="l-long">'+label+'</span></button>';
         const nav=adminNav.map(([group,items])=>items.length>1?'<div class="adm-nav-group" role="group" aria-label="'+group+'"><span class="adm-nav-label">'+group+'</span>'+items.map(navBtn).join('')+'</div>':navBtn(items[0])).join('');
         // Sayfa başı: bölüm adı, açıklama; çok sayfalı bölümde sayfa sekmeleri (menüdekiyle aynı sayfalar).
         const [group,items]=groupOf(section)||[titles[section],[]];
         const tabs=items.length>1?'<div class="adm-seg adm-tabs" role="group" aria-label="'+group+' sayfaları">'+items.map(([k,l])=>'<button type="button" data-admin-tab="'+k+'" aria-pressed="'+(section===k)+'">'+l+'</button>').join('')+'</div>':'';
-        body.innerHTML='<div class="adm'+(section==='live'&&liveDark?' adm-dark':'')+'"><div class="adm-shell"><nav class="adm-nav" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+nav+
+        body.innerHTML='<div class="adm'+(isDark?' adm-dark':'')+'"><div class="adm-shell"><nav class="adm-nav" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+nav+
             '</nav><div class="adm-page"><div class="adm-top"><div class="adm-head"><h1>'+group+'</h1><p>'+(adminPageInfo[section]||'')+'</p></div><div class="adm-top-act">'+
-            '<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div>'+tabs+'</div>'+content+'</div></div></div>';
+            (section==='live'?'':'<button class="adm-btn" id="admin-theme" type="button" aria-pressed="'+dark+'">'+(dark?'Açık görünüm':'Koyu görünüm')+'</button>')+'<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div>'+tabs+'</div>'+content+'</div></div></div>';
         $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;
         $('#admin-refresh').onclick=load;
+        if($('#admin-theme'))$('#admin-theme').onclick=()=>{dark=liveDark=!dark;try{localStorage.setItem('nakgo-admin-dark',dark?'1':'0');localStorage.setItem('nakgo-admin-live-dark',dark?'1':'0');}catch{}render();};
+        body.scrollTop=keep;
         if(typeof applyDims==='function')applyDims(body);
         const on=(selector,fn)=>body.querySelectorAll(selector).forEach(fn);
         on('[data-admin-section],[data-admin-go],[data-admin-tab]',button=>button.onclick=()=>{section=button.dataset.adminSection||button.dataset.adminGo||button.dataset.adminTab;search='';filter=button.dataset.adminGoFilter||'';query={};reset();load();});

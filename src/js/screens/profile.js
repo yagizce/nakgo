@@ -68,7 +68,7 @@ function renderProfile(main) {
     main.innerHTML=`${profileIdentityHTML(own.length,name)}${profile && !nakgoMarket.active() ? '<p class="demo-note"><b>Test ortamı</b> · Profil ve iletişim hesabında saklanır. İlanlar ve diğer işlemler cihazdaki demodur.</p>' : guest ? '' : demoNotice()}${profileToolsHTML()}
         <div class="profile-grid">
             ${ownSections}
-            <section class="profile-group"><h2>Üyelik ve destek</h2>${authCardHTML()}${guest?'':premCard()}
+            <section class="profile-group"><h2>Üyelik ve destek</h2>${authCardHTML()}${guest||nakgoMarket.active()?'':premCard()}
                 <details class="profile-panel"><summary>Güvenlik ve destek</summary>${reportsCard()}${blockedCard()}${installCard()}${helpCard()}</details>
             </section>
         </div>`;
