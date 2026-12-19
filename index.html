@@ -3070,7 +3070,8 @@ let reports = [];
 let favs = [];
 let alerts = [];
 let blocked = [];
-let calc = { km: 450, cons: 32, fuel: 95, toll: 1200, other: 500, back: false };
+const defaultCalc = { km: 450, cons: 32, fuel: 95, toll: 1200, other: 500, back: false };
+let calc = {...defaultCalc};
 let role = "";
 
 // --- Filtre ve yakınımda ---
@@ -3210,7 +3211,7 @@ function postError(x, isTruck = false, step = 2) {
     if (!cities.includes(x.from) || !cities.includes(x.to)) return "Çıkış ve varış şehrini seç";
     if (x.from === x.to) return "Çıkış ve varış şehri farklı olmalı";
     if (step < 1) return "";
-    if (!positiveAmount(isTruck ? x.cap : x.ton)) return "Geçerli, sıfırdan büyük bir tonaj gir";
+    if (isTruck ? !positiveAmount(x.cap) : x.ton != null && !positiveAmount(x.ton)) return "Geçerli, sıfırdan büyük bir tonaj gir";
     if (!isTruck && !String(x.cargo || "").trim()) return "Yük cinsini gir";
     if (!vehicles.includes(x.veh) || !bodies.includes(x.body)) return "Araç ve kasa tipini seç";
     if (step < 2) return "";
@@ -3230,12 +3231,18 @@ function fuelEstimate(values) {
     return [distance,litres,fuel,extras,total].every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER) ? {distance,litres,fuel,extras,total} : null;
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
+function routeFuel(km) {
+    if (!(km > 0 && calc.fuel > 0 && calc.cons > 0)) return "";
+    const value = fuelEstimate({km, cons:calc.cons, fuel:calc.fuel, toll:0, other:0, back:false});
+    return value ? "≈ " + fmt(Math.round(value.fuel)) : "";
+}
+const tonSuffix = ton => ton == null ? "" : " · " + ton + " ton";
 const imageDataOK = (u, max=250000) => typeof u === "string" && u.length < max && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u);
 function normalizeListing(v) {
     if (!isRecord(v) || !["number","string"].includes(typeof v.id) || !String(v.id) || typeof v.from !== "string" || typeof v.to !== "string") return null;
     const x={...v};
     for (const k of ["cargo","note","owner","who","veh","body","phone","uid","date"]) if (k in x) x[k]=String(x[k]??"");
-    for (const k of ["ton","cap","km","ts","featUntil","stage"]) if(k in x) x[k]=Number.isFinite(+x[k])?Math.max(0,+x[k]):0;
+    for (const k of ["ton","cap","km","ts","featUntil","stage"]) if(k in x && !(k==="ton" && x[k] == null)) x[k]=Number.isFinite(+x[k])?Math.max(0,+x[k]):0;
     if(Array.isArray(x.items)) x.items=x.items.filter(isRecord).slice(0,6).map(i=>({n:String(i.n||""),q:positiveAmount(i.q)?+i.q:0,u:String(i.u||"")}));
     else delete x.items;
     if (!imageDataOK(x.img,60000)) delete x.img;
@@ -3633,6 +3640,7 @@ async function initCloud() {
 // Supabase Auth is deliberately independent of the legacy host and demo records.
 // The pinned official browser SDK owns PKCE, session refresh and sign-out.
 const nakgoAuth = (() => {
+    let archiveDev = false;
     let client = null, revision = 0, started = false, retryTimer = null, retryCount = 0;
     const state = {enabled:false, ready:false, checked:false, user:null, profile:null, recovery:false, error:''};
     // Açılış kontrolü: hesap ayarı gelene kadar cihazdaki demo veri gösterilmez (ekranda anlık eski ilan görünmesin).
@@ -3699,7 +3707,7 @@ const nakgoAuth = (() => {
         if (current !== revision) return;
         retryCount = 0; clearTimeout(retryTimer); retryTimer = null;
         const user = data.user;
-        state.user = {id:user.id, email:user.email || ''};
+        state.user = {id:user.id, email:user.email || '', ...(user.phone_confirmed_at && user.phone ? {verifiedPhone:'+' + user.phone.replace(/^\+/, '')} : {})};
         state.profile = null; state.checked=true; changed();
         // Password recovery needs a verified identity, not a successful profile query.
         if (state.recovery) { state.error=''; changed(); return; }
@@ -3769,6 +3777,12 @@ const nakgoAuth = (() => {
             if (!response?.ok) return endBoot();
             const config = await response.json();
             if (!configOK(config)) return endBoot();
+            archiveDev = config.url === 'https://axkotffqrsddbrazhcwj.supabase.co';
+            state.smsBalance = archiveDev && config.smsBalance===true;
+            state.phoneRehearsal = archiveDev && config.phoneRehearsal===true;
+            if(state.phoneRehearsal)state.siteKey=config.siteKey;
+            state.phoneAuth = typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST ? '' : config.phoneAuth;
+            state.smsOnly = ['sms','sms-register'].includes(state.phoneAuth);
             booting = false; state.enabled = true; state.marketplace = config.marketplaceEnabled === true; changed();
             await loadSDK();
             client = window.supabase.createClient(config.url,config.publishableKey, {auth:{
@@ -3812,6 +3826,43 @@ const nakgoAuth = (() => {
         } catch(error) { endBoot(); if(state.enabled) {state.error=message(error); state.checked=!!client; changed(); if(recoveryReturn||callbackError)showReturn();} }
     }
 
+    async function phoneOtp(phone, account, token, challenge) {
+        const linking = account != null;
+        const validContext = () => !state.recovery && state.checked && (linking
+            ? state.phoneAuth === 'link' && state.user?.id === account && !state.user.verifiedPhone
+            : state.smsOnly && !state.user);
+        if (!validContext() || !/^\+905\d{9}$/.test(phone)) throw Error('Invalid context');
+        const auth = requireClient().auth;
+        if (linking) {
+            const current = await auth.getUser();
+            if (current.error || current.data.user?.id !== account || current.data.user.phone_confirmed_at || !validContext())
+                throw Error('Session changed');
+        }
+        if (state.phoneRehearsal) {
+            if(!linking || token!==undefined || !challenge)throw Error('Challenge required');
+            const {data,error}=await auth.getSession();
+            if(error || data.session?.user?.id!==account || !data.session.access_token || !validContext())throw Error('Session changed');
+            const res=await window.fetch('/api/auth/phone-check',{method:'POST',redirect:'error',cache:'no-store',
+                signal:timeoutSignal(10000),headers:{Authorization:'Bearer '+data.session.access_token,
+                    'X-Nakgo-Account':account,'X-Nakgo-Turnstile':challenge}});
+            const verdict=await res.json();
+            if(!res.ok || verdict.rehearsal!==true || !validContext())
+                throw Object.assign(Error('Challenge failed'),{stage:verdict.stage||'request'});
+            return {rehearsal:true};
+        }
+        if (token === undefined) {
+            const {error} = linking ? await auth.updateUser({phone})
+                : await auth.signInWithOtp({phone, options:{channel:'sms',shouldCreateUser:state.phoneAuth==='sms-register'}});
+            if (error) throw error;
+            return;
+        }
+        if (!/^\d{6}$/.test(token)) throw Error('Invalid code');
+        const {data,error} = await auth.verifyOtp({phone, token, type:linking ? 'phone_change' : 'sms'});
+        if (error) throw error;
+        await sync();
+        if (!data.user || state.user?.id !== data.user.id || (linking && state.user.id !== account) ||
+            state.user.verifiedPhone !== phone) throw Error('Phone not verified');
+    }
     async function signIn(email,password) {
         const {error} = await requireClient().auth.signInWithPassword({email,password});
         if(error)throw error;
@@ -3891,7 +3942,9 @@ const nakgoAuth = (() => {
         if(current!==revision || state.user?.id!==id)throw Error('Account changed');
         state.profile=result.data; state.error=''; changed();
     }
-    const listingColumns='id,owner_id,kind,from_city,to_city,from_district,to_district,expires_at,vehicle,body,amount,cargo,note,owner_label,available_on,available_until,available_time,loading_text,items,image_data,status,created_at,updated_at,contact_consent';
+    // Archive DEV does not expose owner labels or consent flags to readers.
+    const listingColumns='id,owner_id,kind,from_city,to_city,from_district,to_district,expires_at,vehicle,body,amount,cargo,note,available_on,available_until,available_time,loading_text,items,image_data,status,created_at,updated_at';
+    const readColumns=()=>archiveDev ? listingColumns : listingColumns+',owner_label,contact_consent';
     const listingFields=['from_city','to_city','from_district','to_district','vehicle','body','amount','cargo','note','available_on','available_until','available_time','loading_text','items','image_data','contact_phone','contact_consent'];
     function listingAccount() {
         if(!state.user || !state.profile || state.recovery)throw Error('Sign in required');
@@ -3914,7 +3967,7 @@ const nakgoAuth = (() => {
     }
     async function listListings({own=false,before=null}={}) {
         const account=listingAccount();
-        let query=requireClient().from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
+        let query=requireClient().from('listings').select(readColumns()).order('id',{ascending:false}).limit(50);
         if(own)query=query.eq('owner_id',account.id);
         else query=query.eq('status','active');
         if(before!==null) {
@@ -3928,7 +3981,7 @@ const nakgoAuth = (() => {
         if(!['load','truck'].includes(input?.kind))throw Error('Invalid kind');
         const values={kind:input.kind,owner_label:String(state.profile.display_name||'NakGo kullanıcısı').trim().slice(0,60)};
         for(const key of listingFields)if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
-        return listingResult(await requireClient().from('listings').insert(values).select(listingColumns).single(),account);
+        return listingResult(await requireClient().from('listings').insert(values).select(readColumns()).single(),account);
     }
     async function updateListing(id,input) {
         const account=listingAccount();
@@ -3936,13 +3989,13 @@ const nakgoAuth = (() => {
         const values={};
         for(const key of [...listingFields,'status'])if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
         if(!Object.keys(values).length)throw Error('No editable fields');
-        return listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account);
+        return listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(readColumns()).single(),account);
     }
     // channel: 'call' veya 'whatsapp'; yalnız sayım içindir, sunucu kişi bilgisi tutmaz.
     async function listingContact(id,channel){const account=listingAccount();if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid listing');const counted=channel==='call'||channel==='whatsapp';return listingResult(await (counted?requireClient().rpc('nakgo_listing_contact',{p_id:id,p_channel:channel}):requireClient().rpc('nakgo_listing_contact',{p_id:id})),account);}
     async function listFavorites({before=null,details=false}={}) {
         const account=listingAccount();
-        let q=requireClient().from('listing_favorites').select(details?'listing_id,listing:listings('+listingColumns+')':'listing_id')
+        let q=requireClient().from('listing_favorites').select(details?'listing_id,listing:listings('+readColumns()+')':'listing_id')
             .order('listing_id',{ascending:false}).limit(details?50:200);
         if(before!==null){if(!Number.isSafeInteger(before)||before<1)throw Error('Invalid cursor');q=q.lt('listing_id',before);}
         return listingResult(await q,account);
@@ -3979,6 +4032,15 @@ const nakgoAuth = (() => {
         return listingResult(await requireClient().rpc('nakgo_route_alerts_seen'),account);
     }
     const messageResult=async(q,account)=>listingResult(await (typeof q.abortSignal==='function'&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?q.abortSignal(AbortSignal.timeout(15000)):q),account);
+    async function smsBalance(){
+        if(!state.smsBalance || typeof ADMIN_HOST==='undefined' || !ADMIN_HOST)throw Error('Unavailable');
+        const account=listingAccount(), {data,error}=await requireClient().auth.getSession();
+        if(error || data.session?.user?.id!==account.id || !data.session.access_token)throw Error('Session changed');
+        const response=await window.fetch('/api/auth/sms-balance',{cache:'no-store',redirect:'error',
+            headers:{Authorization:'Bearer '+data.session.access_token},signal:timeoutSignal(5500)});
+        if(!response.ok)throw Error('Unavailable');
+        return listingResult({data:await response.json()},account);
+    }
     async function adminRole(){const account=listingAccount();return messageResult(requireClient().rpc('nakgo_admin_role'),account);}
     async function adminPage(section,offset=0,search='',filter='',query=null){const account=listingAccount(),args={p_section:section,p_offset:offset,p_search:search};if(filter)args.p_filter=filter;if(query&&typeof query==='object'&&Object.keys(query).length)args.p_query=query;return messageResult(requireClient().rpc('nakgo_admin_page',args),account);}
     async function adminLive(kind=''){const account=listingAccount();if(!['','load','truck'].includes(kind))throw Error('Invalid kind');return messageResult(requireClient().rpc('nakgo_admin_live',{p_kind:kind}),account);}
@@ -3994,7 +4056,7 @@ const nakgoAuth = (() => {
         if(!['user','listing'].includes(kind)||typeof target!=='string'||typeof reason!=='string'||reason.trim().length<3||reason.trim().length>500||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('Invalid moderation');
         return messageResult(requireClient().rpc('nakgo_admin_moderate',{p_kind:kind,p_target:target,p_action:action,p_reason:reason.trim(),p_revision:expectedRevision}),account);
     }
-    return {adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,listListings,listingContact,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen};
+    return {phoneOtp,smsBalance,adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,listListings,listingContact,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen};
 })();
 
 // Real listings are session-scoped; demo state never receives account records.
@@ -4019,7 +4081,18 @@ const nakgoMarket = (() => {
             generation++; busy=false; error=''; feedBefore=ownBefore=null; feedMore=ownMore=false;
             if(!locked() && (next||nextGuest)) demo={data:JSON.parse(JSON.stringify(stateData())),incoming,carriers,names,appr,events,allO,seen};
             const startup=!account&&!guestMode;
-            empty(); account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
+            empty();
+            if (next || nextGuest) {
+                calc = {...defaultCalc};
+                try {
+                    const prefs = JSON.parse(localStorage.getItem('ng-route-fuel') || 'null');
+                    if (prefs && fuelEstimate({...calc,cons:prefs.cons,fuel:prefs.fuel})) {
+                        calc.cons = prefs.cons;
+                        calc.fuel = prefs.fuel;
+                    }
+                } catch {}
+            }
+            account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
             if(!next && !nextGuest && demo) {
                 applyState(demo.data); ({incoming,carriers,names,appr,events,allO,seen}=demo); demo=null;
             }
@@ -4033,7 +4106,7 @@ const nakgoMarket = (() => {
     }
     function mapped(r) {
         return {id:r.kind==='truck'?'t'+r.id:r.id,remoteId:r.id,_remote:true,uid:r.owner_id,mine:r.owner_id===account,
-            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
+            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:r.amount == null ? null : Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
             owner:r.owner_label||'NakGo üyesi',who:r.owner_label||'NakGo üyesi',date:r.available_on||'',dateEnd:r.available_until||'',time:r.available_time||'',...(r.loading_text!=null?{dateText:r.loading_text}:{}),note:r.note||'',
             items:r.items||[],img:imgOk(r.image_data)?r.image_data:'',closed:r.status!=='active'||Date.parse(r.expires_at)<=Date.now(),shut:r.status!=='active',expiresAt:Date.parse(r.expires_at),archived:r.status==='archived',
             ts:Date.parse(r.created_at),rate:'Yeni'};
@@ -4258,6 +4331,7 @@ function match(x, isT) {
     if (F.to && x.to !== F.to)
         return 0;
     const t = isT ? x.cap : x.ton;
+    if (t == null && (F.tonMin !== "" || F.tonMax !== "")) return false;
     if (F.tonMin !== "" && t < +F.tonMin)
         return 0;
     if (F.tonMax !== "" && t > +F.tonMax)
@@ -4321,15 +4395,19 @@ const loadsToday = x => {
     return textDay(text) === localDay() || (text.includes("bugün") && !!x.ts && localDay(x.ts) === localDay());
 };
 const TODAY_BADGE = `<span class="tag today">${CLOCK_ICON}Bugün yükleniyor</span>`;
+function cardDistance(x) {
+    const km = listingDistance(x), cost = routeFuel(km);
+    return km ? km + " km" + (cost ? " · Mazot " + cost : "") : "";
+}
 const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span class="tag ft">${label}</span>` : ""}${today ? TODAY_BADGE : ""}<span>${nearTxt(x)}${x.ts ? `<time title="${postedAt(x)}">${ago(x)}</time>` : ""}</span>${km ? `<span class="card-km">${km}</span>` : ""}</div>`;
 
-const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}"><button type="button" class="card-open" aria-label="${esc(l.from)} → ${esc(l.to)}, ${esc(l.ton)} ton yük, ilanı aç"></button>
-    ${cardTop(l, isF(l) ? "Öne çıkan" + (isDemoFeature(l) ? " · Örnek" : "") : "", l.km ? esc(l.km) + " km" : "", loadsToday(l))}<div class="card-main contact-card">${cardRoute(l)}<div class="card-contact"><span>${l._remote?"İlan detayları":"Doğrudan görüş"}</span><b>${l._remote?"Yük bilgilerini incele":"Ara veya mesajlaş"}</b></div></div>
-    <div class="cargo-line">${imgOk(l.img) ? `<img class="th" src="${l.img}" alt="Yük fotoğrafı">` : ""}<span><b>${esc(l.cargo)}</b>${Array.isArray(l.items) && l.items.length ? " · +" + l.items.length + " kalem" : ""}</span><span class="cargo-ton"><b>${esc(l.ton)}</b> ton</span></div>
+const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}"><button type="button" class="card-open" aria-label="${esc(l.from)} → ${esc(l.to)}, ${l.ton == null ? "" : esc(l.ton) + " ton "}yük, ilanı aç"></button>
+    ${cardTop(l, isF(l) ? "Öne çıkan" + (isDemoFeature(l) ? " · Örnek" : "") : "", cardDistance(l), loadsToday(l))}<div class="card-main contact-card">${cardRoute(l)}<div class="card-contact"><span>${l._remote?"İlan detayları":"Doğrudan görüş"}</span><b>${l._remote?"Yük bilgilerini incele":"Ara veya mesajlaş"}</b></div></div>
+    <div class="cargo-line">${imgOk(l.img) ? `<img class="th" src="${l.img}" alt="Yük fotoğrafı">` : ""}<span><b>${esc(l.cargo)}</b>${Array.isArray(l.items) && l.items.length ? " · +" + l.items.length + " kalem" : ""}</span>${l.ton == null ? "" : `<span class="cargo-ton"><b>${esc(l.ton)}</b> ton</span>`}</div>
     <div class="listing-spec"><span>${TRUCK_ICON}${esc(l.veh)} · ${esc(l.body || "Kasa belirtilmedi")}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Yükleme: </span>${esc(dateLabel(l))}</span>${favBtn(l)}</div>
     </article>`;
 
-const tCard = t => `<article class="load ${isF(t) ? "feat" : ""}" data-tid="${esc(t.id)}"><button type="button" class="card-open" aria-label="${esc(t.from)} → ${esc(t.to)}, ${esc(t.cap)} ton boş araç, ilanı aç"></button>${cardTop(t, isF(t) ? "Öne çıkan" : "", "")}<div class="card-main contact-card">${cardRoute(t)}</div><div class="cargo-line"><span><b>${esc(t.who || nm(t.uid))}</b></span><span class="cargo-ton"><b>${esc(t.cap)}</b> ton boş</span></div><div class="listing-spec"><span>${TRUCK_ICON}${esc(t.veh)} · ${esc(t.body)}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Müsait: </span>${esc(dateLabel(t))}</span>${favBtn(t)}</div></article>`;
+const tCard = t => `<article class="load ${isF(t) ? "feat" : ""}" data-tid="${esc(t.id)}"><button type="button" class="card-open" aria-label="${esc(t.from)} → ${esc(t.to)}, ${esc(t.cap)} ton boş araç, ilanı aç"></button>${cardTop(t, isF(t) ? "Öne çıkan" : "", cardDistance(t))}<div class="card-main contact-card">${cardRoute(t)}</div><div class="cargo-line"><span><b>${esc(t.who || nm(t.uid))}</b></span><span class="cargo-ton"><b>${esc(t.cap)}</b> ton boş</span></div><div class="listing-spec"><span>${TRUCK_ICON}${esc(t.veh)} · ${esc(t.body)}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Müsait: </span>${esc(dateLabel(t))}</span>${favBtn(t)}</div></article>`;
 
 function openFilter() {
     const isT = mode === "truck", B = $("#sheetBody");
@@ -4527,7 +4605,7 @@ const ownState = (it, kind) => {
 };
 
 const myListHTML = () => {
-    const a = [...mineL().map(l => ({ k: "l", id: l.id, r: routeText(l), v: l.ton + " ton", st: ownState(l, "load"), s: statLine(l), ff: isF(l) ? Math.max(1, Math.ceil((l.featUntil - Date.now()) / 36e5)) : 0 })), ...mineT().map(t => ({ k: "t", id: t.id, r: routeText(t), v: t.cap + " ton", st: ownState(t, "truck"), ff: isF(t) ? Math.max(1, Math.ceil((t.featUntil - Date.now()) / 36e5)) : 0 }))]
+    const a = [...mineL().map(l => ({ k: "l", id: l.id, r: routeText(l), v: l.ton == null ? "Tonaj belirtilmedi" : l.ton + " ton", st: ownState(l, "load"), s: statLine(l), ff: isF(l) ? Math.max(1, Math.ceil((l.featUntil - Date.now()) / 36e5)) : 0 })), ...mineT().map(t => ({ k: "t", id: t.id, r: routeText(t), v: t.cap + " ton", st: ownState(t, "truck"), ff: isF(t) ? Math.max(1, Math.ceil((t.featUntil - Date.now()) / 36e5)) : 0 }))]
         .sort((x, y) => x.st.off - y.st.off);
     return `<div class="load u-cdef"><b>İlanlarım</b>${a.length ? a.map(x => { const c = x.st.off; return `<div class="kv own-item u-block${c ? " is-off" : ""}"><div class="u-flex-jsb-g8"><b class="u-fs14">${esc(x.r)}</b><span>${esc(x.v)}</span></div><div class="own-state">${esc(x.st.text)}</div>${x.s ? `<div class="u-fs125-mute-mt4">${x.s}</div>` : ""}<div class="u-flex-g6-wrap-mt8-aic"><span class="tag">${x.k === "l" ? "Yük" : "Boş araç"}${x.ff ? ` · öne çıkan (${x.ff} sa)` : ""}</span>${c ? `<button class="chip on" data-mc="${x.k}|${esc(x.id)}">${nakgoMarket.active() ? "Yeniden yayınla · 6 saat" : "Yeniden yayınla"}</button>` : ""}<button class="chip" data-me="${x.k}|${esc(x.id)}">Düzenle</button>${x.k === "l" && !nakgoMarket.active() ? `<button class="chip" data-st2="${esc(x.id)}">İstatistik</button>` : ""}${!c ? `<button class="chip" data-ft="${x.k}|${esc(x.id)}">${x.ff ? "Uzat" : "Öne çıkar"}</button>` : ""}${!c ? `<button class="chip" data-mc="${x.k}|${esc(x.id)}">Kapat</button>` : ""}<button class="chip" data-md2="${x.k}|${esc(x.id)}">Sil</button></div></div>`; }).join("") : `<p class="u-mt8-fs13-mute">Henüz ilan vermedin. İlan ver sekmesinden ekleyebilirsin.</p>`}</div>`;
 };
@@ -4596,9 +4674,9 @@ const ago = x => {
 const alertRoute = a => (a.from_city || "Her yer") + " → " + (a.to_city || "Her yer");
 function notifs() {
     if (nakgoMarket.active())
-        return nakgoAlerts.matches().map(m => ({ k: "r" + m.alert.id + "_" + m.listing.remoteId, fresh: m.fresh, t: "Alarm: " + alertRoute(m.alert) + (m.alert.kind === "truck" ? " yeni boş araç" : " yeni yük"), s: m.listing.from + " → " + m.listing.to + " · " + (m.alert.kind === "truck" ? m.listing.veh + " · " + m.listing.cap + " ton boş" : (m.listing.cargo || "Yük") + " · " + m.listing.ton + " ton"), tab: "list", mode: m.alert.kind }));
+        return nakgoAlerts.matches().map(m => ({ k: "r" + m.alert.id + "_" + m.listing.remoteId, fresh: m.fresh, t: "Alarm: " + alertRoute(m.alert) + (m.alert.kind === "truck" ? " yeni boş araç" : " yeni yük"), s: m.listing.from + " → " + m.listing.to + " · " + (m.alert.kind === "truck" ? m.listing.veh + " · " + m.listing.cap + " ton boş" : (m.listing.cargo || "Yük") + tonSuffix(m.listing.ton)), tab: "list", mode: m.alert.kind }));
     const a = [];
-    alerts.forEach(al => loads.filter(l => availableListing(l) && (!al.from || l.from === al.from) && (!al.to || l.to === al.to) && (!al.veh || l.veh === al.veh) && !(l.uid && l.uid === me)).forEach(l => a.push({ k: "a" + al.id + "_" + l.id, t: "Alarm: " + (al.from || "Her yer") + " → " + (al.to || "Her yer") + " yeni yük", s: l.cargo + " · " + l.ton + " ton", tab: "list" })));
+    alerts.forEach(al => loads.filter(l => availableListing(l) && (!al.from || l.from === al.from) && (!al.to || l.to === al.to) && (!al.veh || l.veh === al.veh) && !(l.uid && l.uid === me)).forEach(l => a.push({ k: "a" + al.id + "_" + l.id, t: "Alarm: " + (al.from || "Her yer") + " → " + (al.to || "Her yer") + " yeni yük", s: l.cargo + tonSuffix(l.ton), tab: "list" })));
     return a;
 }
 
@@ -5084,9 +5162,9 @@ function authCardHTML() {
         <p class="estimate-note">${nakgoMarket.guest()?"Ücretsiz hesapla ilan verebilir, ilan sahiplerini arayabilir ve WhatsApp'tan yazabilirsin.":nakgoMarket.active()?"Profilin, iletişim bilgilerin, ilanların, kayıtlı ilanların ve rota alarmların hesabında saklanır. Uygulama şu an ücretsiz.":"Hesap bağlantısı gerçektir. Profil ve iletişim bilgileri hesabında saklanır. İlanlar, işler, mesajlar ve belgeler henüz cihazdaki demoya aittir."}</p>
         ${s.error?`<p role="status" class="estimate-note">${esc(s.error)}</p>`:''}
         ${!s.ready?'<p role="status">Hesap bağlantısı hazırlanıyor. Bağlantı kurulamazsa sayfayı yenile.</p>':s.user?`
-            <div class="account-id"><b>${esc(s.profile?.display_name||'Hesabım')}</b><span>${esc(s.user.email)}</span></div>
-            <div class="account-actions"><button class="chip on" data-auth-open="${s.recovery?'password':'profile'}">${s.recovery?'Yeni şifre belirle':'Hesap bilgileri'}</button>${s.recovery?'':'<button class="chip" data-auth-open="change">Şifre değiştir</button>'}<button class="chip" id="account-signout">Çıkış yap</button>${s.recovery?'':'<button class="chip" id="account-delete">Hesabımı sil</button>'}</div>`:
-            '<div class="chips"><button class="chip on" data-auth-open="signin">Giriş yap</button><button class="chip" data-auth-open="signup">Kayıt ol</button></div>'}
+            <div class="account-id"><b>${esc(s.profile?.display_name||'Hesabım')}</b><span>${esc(s.user.verifiedPhone || s.user.email)}</span></div>
+            <div class="account-actions">${s.phoneAuth==='link'&&!s.recovery&&!s.user.verifiedPhone?'<button class="chip" data-auth-open="link-phone">Telefonumu doğrula</button>':''}<button class="chip on" data-auth-open="${s.recovery?'password':'profile'}">${s.recovery?'Yeni şifre belirle':'Hesap bilgileri'}</button>${s.recovery||s.smsOnly?'':'<button class="chip" data-auth-open="change">Şifre değiştir</button>'}<button class="chip" id="account-signout">Çıkış yap</button>${s.recovery?'':'<button class="chip" id="account-delete">Hesabımı sil</button>'}</div>`:
+            s.smsOnly?'<div class="chips"><button class="chip on" data-auth-open="signin">SMS ile giriş yap</button></div>':'<div class="chips"><button class="chip on" data-auth-open="signin">Giriş yap</button><button class="chip" data-auth-open="signup">Kayıt ol</button></div>'}
         <p id="account-status" role="status" class="estimate-note"></p>
     </div>`;
 }
@@ -5110,7 +5188,7 @@ function openDeleteAccount() {
     B.dataset.k='account-delete';
     B.innerHTML=`<h2>Hesabımı sil</h2>
         <p>Hesabın hemen kapanır ve geri alınamaz.</p>
-        <ul class="delete-list"><li>Adın, telefonun, şehrin ve tanıtım yazın silinir.</li><li>Tüm ilanların yayından kalkar; iletişim bilgileri ve notları silinir.</li><li>Kayıtlı ilanların ve rota alarmların silinir.</li><li>Google veya e-posta bağlantın kaldırılır; aynı adresle yeniden kayıt olabilirsin.</li></ul>
+        <ul class="delete-list"><li>Adın, telefonun, şehrin ve tanıtım yazın silinir.</li><li>Tüm ilanların yayından kalkar; iletişim bilgileri ve notları silinir.</li><li>Kayıtlı ilanların ve rota alarmların silinir.</li><li>Hesabınla ilişkili giriş bağlantıları kaldırılır.</li></ul>
         <p class="estimate-note">Kanun gereği giriş kayıtları (IP adresi ve zamanı) 1 yıl saklanır, sonra hesabın kalan kısmıyla birlikte tamamen silinir.</p>
         <form id="account-delete-form"><label for="account-delete-word">Onaylamak için SİL yaz</label><input id="account-delete-word" autocomplete="off" autocapitalize="characters" maxlength="10" required>
         <p id="account-delete-feedback" role="alert" class="estimate-note"></p>
@@ -5129,9 +5207,107 @@ function openDeleteAccount() {
     $('#sheet').classList.add('open');
 }
 
+let smsRetryAt = 0;
+function openPhoneAuth(account = null) {
+    const {phoneRehearsal,siteKey}=nakgoAuth.snapshot();
+    const body = $('#sheetBody');
+    body.dataset.k = 'auth';
+    body.innerHTML = `<div class="auth-screen"><section class="auth-paper">
+        <div class="auth-topline"><b>NakGo</b><button class="auth-close" id="close" aria-label="Kapat">×</button></div>
+        <h2>${account ? 'Telefonunu doğrula' : 'SMS ile giriş yap'}</h2>
+          <p class="auth-intro">${phoneRehearsal ? 'DEV provası. Telefon bu cihazda kontrol edilir. SMS gönderilmez ve numara kaydedilmez.' : account ? 'Bu numarayı mevcut hesabına bağla. İlan iletişim numaran değişmez.' : 'Cep telefonuna tek kullanımlık bir kod göndereceğiz.'}</p>
+        <form id="account-form">
+            <label for="sms-phone">Cep telefonu</label>
+            <input id="sms-phone" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" maxlength="32" required>
+            <div id="sms-step" hidden><label for="sms-code">SMS kodu</label>
+            <input id="sms-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled required></div>
+              ${phoneRehearsal ? '<div id="phone-challenge"></div>' : ''}
+              <p role="status" id="account-feedback"></p>
+              <button class="btn" id="account-submit">${phoneRehearsal?'Kontrol et':'Kod gönder'}</button>
+            <button type="button" class="chip" id="sms-edit" hidden>Numarayı değiştir veya yeniden gönder</button>
+        </form></section></div>`;
+    const form = $('#account-form'), input = $('#sms-phone'), code = $('#sms-code');
+    const status = $('#account-feedback'), button = $('#account-submit'), edit = $('#sms-edit');
+    let phone = '';
+    function countdown(){
+        if(!form.isConnected || phone)return;
+        const seconds=Math.ceil((smsRetryAt-Date.now())/1000);
+        button.disabled=seconds>0;
+        button.textContent=seconds>0?'Yeniden gönder · '+seconds+' sn':'Kod gönder';
+        if(seconds>0)setTimeout(countdown,1000);
+    }
+    let challenge='',widget;
+    if(phoneRehearsal){
+        button.disabled=true;
+        const fail=()=>{challenge='';button.disabled=true;status.textContent='Güvenlik kontrolü tamamlanamadı. Formu yeniden aç.';};
+        const mount=()=>{
+            if(!form.isConnected || !$('#sheet').classList.contains('open'))return;
+            try {
+                widget=window.turnstile.render($('#phone-challenge'),{sitekey:siteKey,action:'link_phone',size:'flexible',
+                    callback:value=>{challenge=value;button.disabled=!value;status.textContent='';},
+                    'expired-callback':fail,'error-callback':fail});
+            } catch {fail();}
+        };
+        if(window.turnstile)setTimeout(mount,0);
+        else {
+            const script=document.createElement('script');
+            script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+            script.onload=mount;script.onerror=fail;document.head.appendChild(script);
+        }
+    }else countdown();
+    $('#close').onclick = () => {if(widget!=null)window.turnstile.remove(widget);closeSheet();};
+    edit.onclick = () => { if (!button.disabled) openPhoneAuth(account); };
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (button.disabled || !form.reportValidity()) return;
+        if(!phone && smsRetryAt>Date.now())return countdown();
+        const number = phone || normalizeListingPhone(input.value);
+        if (!number.startsWith('+905')) { status.textContent='Geçerli bir Türkiye cep telefonu numarası gir.'; return; }
+        button.disabled = true;
+        input.readOnly = true;
+        status.textContent = phoneRehearsal ? 'Kontrol ediliyor…' : phone ? 'Kod doğrulanıyor…' : 'Kod isteniyor…';
+        try {
+            const result=await nakgoAuth.phoneOtp(number, account, phone ? code.value : undefined, challenge);
+            if(phoneRehearsal){
+                if(!result?.rehearsal)throw Error();
+                status.textContent='Hesap ve güvenlik kontrolü geçti. SMS gönderilmedi, telefon bağlanmadı.';
+                button.textContent='Kontrol tamamlandı';
+                return;
+            }
+            if(!phone)smsRetryAt=Date.now()+60000;
+            if (!form.isConnected || !$('#sheet').classList.contains('open')) return;
+            if (phone) {
+                closeSheet(); render(); toast(account ? 'Telefonun doğrulandı' : 'Giriş yapıldı');
+                return;
+            }
+            phone = number;
+            $('#sms-step').hidden = edit.hidden = code.disabled = false;
+            button.textContent = 'Kodu doğrula';
+            status.textContent = 'SMS ile gelen 6 haneli kodu gir.';
+            code.focus();
+        } catch (error) {
+            if(phoneRehearsal){
+                const step=({captcha:'Turnstile',session:'Hesap',request:'İstek'})[error?.stage]||'Tarayıcı';
+                status.textContent=step+' kontrolü tamamlanamadı. Formu yeniden aç.';
+                return;
+            }
+            code.value = '';
+            input.readOnly = !!phone;
+            status.textContent = phone ? 'Kod doğrulanamadı. Kodu kontrol et veya yeni kod iste.' : 'Kod gönderilemedi. Numarayı kontrol edip biraz sonra tekrar dene.';
+        } finally { button.disabled = !!phoneRehearsal; }
+    };
+    $('#sheet').classList.add('open');
+    input.focus();
+}
+
 function openAuth(kind='signin') {
     const s=nakgoAuth.snapshot(), B=$('#sheetBody');
     if(!s.ready)return;
+    if(kind==='link-phone' && s.phoneAuth==='link' && s.user && !s.recovery && !s.user.verifiedPhone) return openPhoneAuth(s.user.id);
+    if(s.smsOnly && kind!=='profile') {
+        if(!s.user && ['signin','signup'].includes(kind)) openPhoneAuth();
+        return;
+    }
     if(!['signin','signup','recover','password','profile','change'].includes(kind))return;
     if(kind==='password'&&(!s.user||!s.recovery))return;
     if((kind==='profile'||kind==='change')&&!s.user)return;
@@ -5494,7 +5670,7 @@ function deep() {
 function shareLoad(l) {
     track("sh", l.id);
     if(l._remote)return toast("Gerçek ilan paylaşımı henüz hazır değil.");
-    const url = APPURL + "#l=" + l.id, text = l.from + " → " + l.to + " · " + l.cargo + " · " + l.ton + " ton";
+    const url = APPURL + "#l=" + l.id, text = l.from + " → " + l.to + " · " + l.cargo + tonSuffix(l.ton);
     const copy = () => {
         if (navigator.clipboard)
             navigator.clipboard.writeText(text + " " + url).then(() => toast("Bağlantı kopyalandı")).catch(() => toast("Kopyalanamadı"));
@@ -5533,7 +5709,7 @@ function toggleTheme() {
 function openCalc() {
     const m = $("#sheetBody"); m.dataset.k = "";
     const num = (k,t,u) => `<div><label for="calc-${k}">${t}</label><div class="unit"><input id="calc-${k}" data-k="${k}" type="number" min="0" inputmode="decimal" value="${calc[k]}"><em>${u}</em></div></div>`;
-    m.innerHTML = `<div class="load-detail fuel-detail"><div class="detail-top"><b>Mazot ve Gider Hesaplama</b><button class="chip detail-close" id="cx">Kapat ×</button></div><div class="fuel-result" id="res" role="status" aria-live="polite"></div><div class="detail-scroll"><section class="detail-group"><h2>Yol</h2>${num("km","Tek yön mesafe","km")}<label class="chk"><input type="checkbox" id="bk" ${calc.back?"checked":""}> Boş dönüşü de hesapla</label></section><section class="detail-group"><h2>Mazot ve tüketim</h2><div class="row">${num("fuel","Litre fiyatı","₺/L")}${num("cons","Tüketim","L/100 km")}</div><p class="estimate-note">Litre fiyatı hesaplama varsayımıdır. Güncel pompa fiyatını kendin gir.</p></section><details class="profile-panel"><summary>Otoyol ve diğer giderler</summary><div class="row">${num("toll","Otoyol / köprü","₺")}${num("other","Diğer giderler","₺")}</div></details><p class="estimate-note">Sonuç yaklaşık giderdir; trafik, yük ve sürüş koşullarına göre değişir. Boş dönüş seçimi mesafeyi iki katına çıkarır. Girdilerin cihazında saklanır.</p></div></div>`;
+    m.innerHTML = `<div class="load-detail fuel-detail"><div class="detail-top"><b>Mazot ve Gider Hesaplama</b><button class="chip detail-close" id="cx">Kapat ×</button></div><div class="fuel-result" id="res" role="status" aria-live="polite"></div><div class="detail-scroll"><section class="detail-group"><h2>Yol</h2>${num("km","Tek yön mesafe","km")}<label class="chk"><input type="checkbox" id="bk" ${calc.back?"checked":""}> Boş dönüşü de hesapla</label></section><section class="detail-group"><h2>Mazot ve tüketim</h2><div class="row">${num("fuel","Litre fiyatı","₺/L")}${num("cons","Tüketim","L/100 km")}</div><p class="estimate-note">Litre fiyatı hesaplama varsayımıdır. Güncel pompa fiyatını kendin gir.</p></section><details class="profile-panel"><summary>Otoyol ve diğer giderler</summary><div class="row">${num("toll","Otoyol / köprü","₺")}${num("other","Diğer giderler","₺")}</div></details><p class="estimate-note">Sonuç yaklaşık giderdir; trafik, yük ve sürüş koşullarına göre değişir. Boş dönüş seçimi mesafeyi iki katına çıkarır. İlan tahminlerinde buradaki litre fiyatı ve tüketim kullanılır. Bu iki ayar cihazında saklanır.</p></div></div>`;
     const out=()=>{
         const value=fuelEstimate(calc);
         if(!value){$("#res").textContent="Hesaplamak için geçerli değerler gir.";return;}
@@ -5544,7 +5720,14 @@ function openCalc() {
         const previous={...calc};
         Object.assign(calc,patch);
         let stored=false;
-        if(fuelEstimate(calc)) stored=save();
+        if(fuelEstimate(calc)) {
+            if(nakgoMarket.locked()) {
+                try {
+                    localStorage.setItem('ng-route-fuel', JSON.stringify({cons:calc.cons,fuel:calc.fuel}));
+                    stored=true;
+                } catch {calc=previous;toast("Mazot ayarları kaydedilemedi.");}
+            } else stored=save();
+        }
         else {calc=previous;toast("Hesaplama için geçerli, sıfır veya daha büyük değerler gir.");}
         if(!stored){
             m.querySelectorAll("[data-k]").forEach(i=>i.value=calc[i.dataset.k]);
@@ -6097,7 +6280,7 @@ function postValues() {
     return {
         from: $("#f").value, to: $("#t").value, fromD: ($("#fd")||{}).value||"", toD: ($("#td")||{}).value||"", veh: $("#v").value,
         body: $(truck ? "#bd" : "#b").value, ...(truck ? parsePostDate($('#d').value) : {date:'',time:'',dateText:$('#d').value.trim()}), note: $("#n").value.trim().slice(0,1000),
-        ...(truck ? {cap: +$("#w").value} : {ton: +$("#w").value, cargo: $("#c").value.trim().slice(0,120)}),
+        ...(truck ? {cap: +$("#w").value} : {ton: $("#w").validity?.badInput ? NaN : $("#w").value === "" ? null : +$("#w").value, cargo: $("#c").value.trim().slice(0,120)}),
         ...($("#post-phone") ? {phone: $("#post-phone").value, contactConsent: true} : {})
     };
 }
@@ -6162,7 +6345,7 @@ function renderPost(m) {
         m.innerHTML = PS + `<label>Nereden</label><select id="f">${opt2(cities, "İstanbul")}</select>${districtField("fd")}
     <label>Nereye</label><select id="t">${opt2(cities, "Ankara")}</select>${districtField("td")}
     <label>Yük cinsi</label><input id="c" maxlength="120" placeholder="Örn. Paletli gıda">
-    <div class="row"><div><label>Ağırlık (ton)</label><input id="w" type="number" min="0" step="any" inputmode="decimal" value="10"></div>
+    <div class="row"><div><label for="w">Tonaj (isteğe bağlı)</label><input id="w" type="number" min="0" step="any" inputmode="decimal" placeholder="Ton"></div>
     <div><label>Araç tipi</label><select id="v">${opt(vehicles)}</select></div></div>
     <div class="row"><div><label>Kasa tipi</label><select id="b">${opt(bodies)}</select></div>
     </div>
@@ -6420,12 +6603,22 @@ const adminIcons={overview:'<path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/>',live
     moderation:'<path d="M12 4 5 7v5c0 4 3 6.7 7 8 4-1.3 7-4 7-8V7z"/><path d="m9 12 2 2 4-4"/>',archive:'<path d="M4 5h16v4H4zM5.5 9v10h13V9"/><path d="M10 13h4"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
     refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'};
 const adminIcon=name=>'<svg class="adm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+adminIcons[name]+'</svg>';
+function smsBalanceHTML(data) {
+    const n=data?.remaining;
+    if(!Number.isSafeInteger(n)||n<0||data.capacity!==5000)
+        return '<p role="status" class="adm-pill mute">SMS bakiyesi alınamadı</p>';
+    const level=n<=500?'bad':n<=1000?'warn':'ok';
+    const notice=n===0?'Gönderim bakiyesi tükendi':n<=500?'Kritik · %10 veya altı':n<=1000?'Düşük · %20 veya altı':'Normal';
+    return '<p role="'+(level==='ok'?'status':'alert')+'" class="adm-pill '+level+'">SMS · Kalan '+n.toLocaleString('tr-TR')+' / 5.000 · '+notice+'</p>';
+}
+
 async function openAdminPanel() {
     if(!nakgoMarket.active())return;
     const generation=++adminPanelGeneration,account=nakgoMarket.token(), body=$('#sheetBody');
     const host=typeof ADMIN_HOST!=='undefined'&&ADMIN_HOST;
     let section='overview',offset=0,search='',filter='',request=0,stats=null,rows=[],more=false,selected=0,panel=null,period='day';
     // query: birleşik filtreler (sunucuda doğrulanır). checked: toplu işlem için seçili ilanlar (yalnız bu sayfa).
+    let smsStatus='';
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
     let live=null,liveKind='',liveSide='from',liveTimer=0,liveStale=false,liveDark=false;
@@ -6830,7 +7023,7 @@ async function openAdminPanel() {
         if(panel&&panel.mode==='confirm')side=panel.html;
         else if(row&&(panel||wide))side=detail(row,selected);
         const summary=section==='overview'?summaryCard():'',detailHTML=side?'<aside class="adm-detail'+(panel?' open':'')+'" aria-label="Kayıt ayrıntısı">'+side+'</aside>':'';
-        frame(kpis()+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side||summary?' has-detail':'')+'">'+listCard()+(summary?'<div class="adm-side">'+summary+detailHTML+'</div>':detailHTML)+'</div>',true);
+        frame((section==='overview'?smsStatus:'')+kpis()+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side||summary?' has-detail':'')+'">'+listCard()+(summary?'<div class="adm-side">'+summary+detailHTML+'</div>':detailHTML)+'</div>',true);
     }
     function statsQuery(){return range.days?{from:addDays(isoToday(),-(range.days-1)),to:isoToday()}:{from:range.from,to:range.to||isoToday()};}
     async function load(){
@@ -6846,9 +7039,19 @@ async function openAdminPanel() {
         }
         if(!stats)frame('<h1>Yönetici paneli</h1><p role="status">Yönetici erişimi kontrol ediliyor…</p>');
         try{
+            const devBalance = section==='overview' && host && nakgoAuth.snapshot().smsBalance;
+            if(devBalance){
+                smsStatus='';
+                nakgoAuth.smsBalance().catch(()=>null).then(value=>{
+                    if(!valid()||ticket!==request||section!=='overview')return;
+                    smsStatus=smsBalanceHTML(value);
+                    if(stats&&!panel)render();
+                    else if($('#sms-admin-status'))$('#sms-admin-status').innerHTML=smsStatus;
+                });
+            }
             const overview=await nakgoAuth.adminPage('overview',0,'','');
             if(!valid()||ticket!==request)return;
-            const listSection=section==='overview'?'listings':section,listQuery=section==='stats'?statsQuery():section==='overview'?{recent:'24h'}:section==='archive'?null:query;
+            const listSection=section==='overview'?'listings':section,listQuery=section==='stats'?statsQuery():section==='overview'?(devBalance?null:{recent:'24h'}):section==='archive'?null:query;
             const list=await nakgoAuth.adminPage(listSection,section==='overview'||section==='stats'?0:offset,section==='users'||section==='listings'?search:'',section==='users'||section==='moderation'||section==='archive'?filter:'',listQuery);
             if(!valid()||ticket!==request)return;
             let extra=null;
@@ -6856,12 +7059,12 @@ async function openAdminPanel() {
             if(section==='archive'){const r=await nakgoAuth.adminPage('retention',0,'');if(!valid()||ticket!==request)return;retention=r&&typeof r==='object'&&!Array.isArray(r)?r:{};}
             stats=overview&&typeof overview==='object'?overview:{};
             insights=extra&&typeof extra==='object'?extra:null;
-            const all=Array.isArray(list)?list:[];
+            const all=Array.isArray(list)?(devBalance ? list.filter(row=>Date.parse(row.created_at)>=Date.now()-86400000) : list):[];
             rows=section==='stats'?all:all.slice(0,20);more=section!=='stats'&&all.length>20;
             if(selected>=rows.length)selected=0;
             history.clear();
             panel=null;render();
-        }catch(error){if(valid()&&ticket===request){stats=null;frame('<h1>Panel açılamadı</h1><p role="alert">Yönetici paneli açılamadı. Yetkini ve bağlantını kontrol et.</p><button class="adm-login-submit" id="admin-retry" type="button">Tekrar dene</button>');$('#admin-retry').onclick=load;}}
+        }catch(error){if(valid()&&ticket===request){stats=null;frame('<h1>Panel açılamadı</h1><p role="alert">Yönetici paneli açılamadı. Yetkini ve bağlantını kontrol et.</p><div id="sms-admin-status">'+(section==='overview'?smsStatus:'')+'</div><button class="adm-login-submit" id="admin-retry" type="button">Tekrar dene</button>');$('#admin-retry').onclick=load;}}
     }
     // Toplu kaldırma: tek gerekçe, ilanlar sırayla tek tek işlenir; her biri ayrı denetim kaydı bırakır.
     function bulkRemove(){
@@ -7054,8 +7257,8 @@ function openLoad(id) {
         <section class="detail-summary">${routeTitle(l)}<div class="summary-tags"><span class="tag">Yükleme: ${esc(dateLabel(l))}</span>${isF(l) ? `<span class="tag ft">Öne çıkan${isDemoFeature(l) ? ' · Örnek' : ''}</span>` : ""}</div></section>
         ${!cloud && !nakgoMarket.locked() ? '<p class="demo-note"><b>Demo modu</b> · Bu ekrandaki örnek ilanlar ve talepler deneme amaçlıdır.</p>' : ""}
         ${imgOk(l.img) ? `<img class="ph" src="${l.img}" alt="Yük fotoğrafı">` : ""}
-        <section class="detail-group"><h2>Yük bilgileri</h2>${kv([["Yük türü", esc(l.cargo)], ["Tonaj", esc(l.ton) + " ton"], ...(Array.isArray(l.items) && l.items.length ? [["Kalemler", itemsTxt(l)]] : []), ["Yükleme tarihi", esc(dateLabel(l))], ...(postedAt(l,true) ? [["İlan yayın zamanı", esc(postedAt(l,true))]] : [])])}${l.note ? `<p class="detail-note">${esc(l.note)}</p>` : ""}</section>
-        <section class="detail-group"><h2>Taşıma bilgileri</h2>${kv([["Araç / kasa", esc(l.veh + " · " + (l.body || "Belirtilmedi"))], ["Tahmini mesafe", km ? "≈ " + km + " km" : "Belirtilmedi"]])}<p class="estimate-note">Taşıma koşullarını yük sahibiyle telefonda veya WhatsApp'ta görüşebilirsin.</p></section>
+        <section class="detail-group"><h2>Yük bilgileri</h2>${kv([["Yük türü", esc(l.cargo)], ["Tonaj", l.ton == null ? "Belirtilmedi" : esc(l.ton) + " ton"], ...(Array.isArray(l.items) && l.items.length ? [["Kalemler", itemsTxt(l)]] : []), ["Yükleme tarihi", esc(dateLabel(l))], ...(postedAt(l,true) ? [["İlan yayın zamanı", esc(postedAt(l,true))]] : [])])}${l.note ? `<p class="detail-note">${esc(l.note)}</p>` : ""}</section>
+        <section class="detail-group"><h2>Taşıma bilgileri</h2>${kv([["Araç / kasa", esc(l.veh + " · " + (l.body || "Belirtilmedi"))], ...routeCosts(km)])}<p class="estimate-note">Taşıma koşullarını yük sahibiyle telefonda veya WhatsApp'ta görüşebilirsin.</p></section>
         <section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(l.from, l.to)}</section>
         <section class="detail-group"><h2>Yük sahibi</h2><div class="owner-summary"><span class="owner-avatar" aria-hidden="true">${esc(String(l.owner || (l.uid ? nm(l.uid) : "Yük sahibi")).charAt(0))}</span><div><b>${esc(l.owner || (l.uid ? nm(l.uid) : "Bireysel"))}</b></div></div><div class="detail-actions"><button class="chip" id="pf">Profili gör</button></div></section>
         <div class="detail-actions"><button class="chip" id="sh">Paylaş</button><button class="chip" id="rp">Şikayet et</button>${l.uid && l.uid !== me && !l.mine ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div>
@@ -7085,12 +7288,19 @@ function openLoad(id) {
     };
 }
 
+function routeCosts(km) {
+    const rows = [["Tahmini mesafe", km ? "≈ " + km + " km" : "Belirtilmedi"]];
+    const cost = routeFuel(km);
+    if (cost) rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons) + " L/100 km · " + esc(calc.fuel) + " ₺/L"]);
+    return rows;
+}
+
 function openTruck(id) {
     roadMapDispose(true);
     const t = findIt("t",id);
     if (!t) return toast("İlan bulunamadı");
     const unavailable = !availableListing(t,true);
-    $("#sheetBody").innerHTML = `<div class="load-detail"><div class="detail-top"><span>Boş araç ilanı</span><button class="chip detail-close" id="close">Kapat ×</button></div><div class="detail-scroll"><section class="detail-summary">${routeTitle(t)}<div class="summary-tags u-mt14"><span class="tag">${esc(t.cap)} ton boş kapasite</span><span class="tag">${esc(dateLabel(t))}</span></div></section>${demoNotice()}<section class="detail-group"><h2>Araç ve taşıyıcı</h2><div class="u-mt10">${[["Taşıyıcı", esc(t.who || nm(t.uid))], ["Araç", esc(t.veh + " · " + t.body)], ["Boş kapasite", esc(t.cap) + " ton"], ["Müsait", esc(dateLabel(t))], ...(postedAt(t,true) ? [["İlan yayın zamanı", esc(postedAt(t,true))]] : [])].map(([a, b]) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`).join("")}</div>${t.note ? `<p class="detail-note">${esc(t.note)}</p>` : ""}</section><section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(t.from,t.to)}</section><div class="chips u-mt14"><button class="chip" id="pf">Profili gör</button><button class="chip" id="rp">Şikayet et</button>${t.uid && t.uid !== me && !t.mine ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div></div>${contactDockHTML(unavailable,t.mine)}</div>`;
+    $("#sheetBody").innerHTML = `<div class="load-detail"><div class="detail-top"><span>Boş araç ilanı</span><button class="chip detail-close" id="close">Kapat ×</button></div><div class="detail-scroll"><section class="detail-summary">${routeTitle(t)}<div class="summary-tags u-mt14"><span class="tag">${esc(t.cap)} ton boş kapasite</span><span class="tag">${esc(dateLabel(t))}</span></div></section>${demoNotice()}<section class="detail-group"><h2>Araç ve taşıyıcı</h2><div class="u-mt10">${[["Taşıyıcı", esc(t.who || nm(t.uid))], ["Araç", esc(t.veh + " · " + t.body)], ["Boş kapasite", esc(t.cap) + " ton"], ["Müsait", esc(dateLabel(t))], ...routeCosts(listingDistance(t)), ...(postedAt(t,true) ? [["İlan yayın zamanı", esc(postedAt(t,true))]] : [])].map(([a, b]) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`).join("")}</div>${t.note ? `<p class="detail-note">${esc(t.note)}</p>` : ""}</section><section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(t.from,t.to)}</section><div class="chips u-mt14"><button class="chip" id="pf">Profili gör</button><button class="chip" id="rp">Şikayet et</button>${t.uid && t.uid !== me && !t.mine ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div></div>${contactDockHTML(unavailable,t.mine)}</div>`;
     syncDetailViewport();
     $("#sheet").classList.add("open");
     roadMapBind($("#sheetBody"),()=>openTruck(id));

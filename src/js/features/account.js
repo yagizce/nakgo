@@ -319,9 +319,9 @@ function authCardHTML() {
         <p class="estimate-note">${nakgoMarket.guest()?"Ücretsiz hesapla ilan verebilir, ilan sahiplerini arayabilir ve WhatsApp'tan yazabilirsin.":nakgoMarket.active()?"Profilin, iletişim bilgilerin, ilanların, kayıtlı ilanların ve rota alarmların hesabında saklanır. Uygulama şu an ücretsiz.":"Hesap bağlantısı gerçektir. Profil ve iletişim bilgileri hesabında saklanır. İlanlar, işler, mesajlar ve belgeler henüz cihazdaki demoya aittir."}</p>
         ${s.error?`<p role="status" class="estimate-note">${esc(s.error)}</p>`:''}
         ${!s.ready?'<p role="status">Hesap bağlantısı hazırlanıyor. Bağlantı kurulamazsa sayfayı yenile.</p>':s.user?`
-            <div class="account-id"><b>${esc(s.profile?.display_name||'Hesabım')}</b><span>${esc(s.user.email)}</span></div>
-            <div class="account-actions"><button class="chip on" data-auth-open="${s.recovery?'password':'profile'}">${s.recovery?'Yeni şifre belirle':'Hesap bilgileri'}</button>${s.recovery?'':'<button class="chip" data-auth-open="change">Şifre değiştir</button>'}<button class="chip" id="account-signout">Çıkış yap</button>${s.recovery?'':'<button class="chip" id="account-delete">Hesabımı sil</button>'}</div>`:
-            '<div class="chips"><button class="chip on" data-auth-open="signin">Giriş yap</button><button class="chip" data-auth-open="signup">Kayıt ol</button></div>'}
+            <div class="account-id"><b>${esc(s.profile?.display_name||'Hesabım')}</b><span>${esc(s.user.verifiedPhone || s.user.email)}</span></div>
+            <div class="account-actions">${s.phoneAuth==='link'&&!s.recovery&&!s.user.verifiedPhone?'<button class="chip" data-auth-open="link-phone">Telefonumu doğrula</button>':''}<button class="chip on" data-auth-open="${s.recovery?'password':'profile'}">${s.recovery?'Yeni şifre belirle':'Hesap bilgileri'}</button>${s.recovery||s.smsOnly?'':'<button class="chip" data-auth-open="change">Şifre değiştir</button>'}<button class="chip" id="account-signout">Çıkış yap</button>${s.recovery?'':'<button class="chip" id="account-delete">Hesabımı sil</button>'}</div>`:
+            s.smsOnly?'<div class="chips"><button class="chip on" data-auth-open="signin">SMS ile giriş yap</button></div>':'<div class="chips"><button class="chip on" data-auth-open="signin">Giriş yap</button><button class="chip" data-auth-open="signup">Kayıt ol</button></div>'}
         <p id="account-status" role="status" class="estimate-note"></p>
     </div>`;
 }
@@ -345,7 +345,7 @@ function openDeleteAccount() {
     B.dataset.k='account-delete';
     B.innerHTML=`<h2>Hesabımı sil</h2>
         <p>Hesabın hemen kapanır ve geri alınamaz.</p>
-        <ul class="delete-list"><li>Adın, telefonun, şehrin ve tanıtım yazın silinir.</li><li>Tüm ilanların yayından kalkar; iletişim bilgileri ve notları silinir.</li><li>Kayıtlı ilanların ve rota alarmların silinir.</li><li>Google veya e-posta bağlantın kaldırılır; aynı adresle yeniden kayıt olabilirsin.</li></ul>
+        <ul class="delete-list"><li>Adın, telefonun, şehrin ve tanıtım yazın silinir.</li><li>Tüm ilanların yayından kalkar; iletişim bilgileri ve notları silinir.</li><li>Kayıtlı ilanların ve rota alarmların silinir.</li><li>Hesabınla ilişkili giriş bağlantıları kaldırılır.</li></ul>
         <p class="estimate-note">Kanun gereği giriş kayıtları (IP adresi ve zamanı) 1 yıl saklanır, sonra hesabın kalan kısmıyla birlikte tamamen silinir.</p>
         <form id="account-delete-form"><label for="account-delete-word">Onaylamak için SİL yaz</label><input id="account-delete-word" autocomplete="off" autocapitalize="characters" maxlength="10" required>
         <p id="account-delete-feedback" role="alert" class="estimate-note"></p>
@@ -364,9 +364,107 @@ function openDeleteAccount() {
     $('#sheet').classList.add('open');
 }
 
+let smsRetryAt = 0;
+function openPhoneAuth(account = null) {
+    const {phoneRehearsal,siteKey}=nakgoAuth.snapshot();
+    const body = $('#sheetBody');
+    body.dataset.k = 'auth';
+    body.innerHTML = `<div class="auth-screen"><section class="auth-paper">
+        <div class="auth-topline"><b>NakGo</b><button class="auth-close" id="close" aria-label="Kapat">×</button></div>
+        <h2>${account ? 'Telefonunu doğrula' : 'SMS ile giriş yap'}</h2>
+          <p class="auth-intro">${phoneRehearsal ? 'DEV provası. Telefon bu cihazda kontrol edilir. SMS gönderilmez ve numara kaydedilmez.' : account ? 'Bu numarayı mevcut hesabına bağla. İlan iletişim numaran değişmez.' : 'Cep telefonuna tek kullanımlık bir kod göndereceğiz.'}</p>
+        <form id="account-form">
+            <label for="sms-phone">Cep telefonu</label>
+            <input id="sms-phone" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" maxlength="32" required>
+            <div id="sms-step" hidden><label for="sms-code">SMS kodu</label>
+            <input id="sms-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled required></div>
+              ${phoneRehearsal ? '<div id="phone-challenge"></div>' : ''}
+              <p role="status" id="account-feedback"></p>
+              <button class="btn" id="account-submit">${phoneRehearsal?'Kontrol et':'Kod gönder'}</button>
+            <button type="button" class="chip" id="sms-edit" hidden>Numarayı değiştir veya yeniden gönder</button>
+        </form></section></div>`;
+    const form = $('#account-form'), input = $('#sms-phone'), code = $('#sms-code');
+    const status = $('#account-feedback'), button = $('#account-submit'), edit = $('#sms-edit');
+    let phone = '';
+    function countdown(){
+        if(!form.isConnected || phone)return;
+        const seconds=Math.ceil((smsRetryAt-Date.now())/1000);
+        button.disabled=seconds>0;
+        button.textContent=seconds>0?'Yeniden gönder · '+seconds+' sn':'Kod gönder';
+        if(seconds>0)setTimeout(countdown,1000);
+    }
+    let challenge='',widget;
+    if(phoneRehearsal){
+        button.disabled=true;
+        const fail=()=>{challenge='';button.disabled=true;status.textContent='Güvenlik kontrolü tamamlanamadı. Formu yeniden aç.';};
+        const mount=()=>{
+            if(!form.isConnected || !$('#sheet').classList.contains('open'))return;
+            try {
+                widget=window.turnstile.render($('#phone-challenge'),{sitekey:siteKey,action:'link_phone',size:'flexible',
+                    callback:value=>{challenge=value;button.disabled=!value;status.textContent='';},
+                    'expired-callback':fail,'error-callback':fail});
+            } catch {fail();}
+        };
+        if(window.turnstile)setTimeout(mount,0);
+        else {
+            const script=document.createElement('script');
+            script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+            script.onload=mount;script.onerror=fail;document.head.appendChild(script);
+        }
+    }else countdown();
+    $('#close').onclick = () => {if(widget!=null)window.turnstile.remove(widget);closeSheet();};
+    edit.onclick = () => { if (!button.disabled) openPhoneAuth(account); };
+    form.onsubmit = async event => {
+        event.preventDefault();
+        if (button.disabled || !form.reportValidity()) return;
+        if(!phone && smsRetryAt>Date.now())return countdown();
+        const number = phone || normalizeListingPhone(input.value);
+        if (!number.startsWith('+905')) { status.textContent='Geçerli bir Türkiye cep telefonu numarası gir.'; return; }
+        button.disabled = true;
+        input.readOnly = true;
+        status.textContent = phoneRehearsal ? 'Kontrol ediliyor…' : phone ? 'Kod doğrulanıyor…' : 'Kod isteniyor…';
+        try {
+            const result=await nakgoAuth.phoneOtp(number, account, phone ? code.value : undefined, challenge);
+            if(phoneRehearsal){
+                if(!result?.rehearsal)throw Error();
+                status.textContent='Hesap ve güvenlik kontrolü geçti. SMS gönderilmedi, telefon bağlanmadı.';
+                button.textContent='Kontrol tamamlandı';
+                return;
+            }
+            if(!phone)smsRetryAt=Date.now()+60000;
+            if (!form.isConnected || !$('#sheet').classList.contains('open')) return;
+            if (phone) {
+                closeSheet(); render(); toast(account ? 'Telefonun doğrulandı' : 'Giriş yapıldı');
+                return;
+            }
+            phone = number;
+            $('#sms-step').hidden = edit.hidden = code.disabled = false;
+            button.textContent = 'Kodu doğrula';
+            status.textContent = 'SMS ile gelen 6 haneli kodu gir.';
+            code.focus();
+        } catch (error) {
+            if(phoneRehearsal){
+                const step=({captcha:'Turnstile',session:'Hesap',request:'İstek'})[error?.stage]||'Tarayıcı';
+                status.textContent=step+' kontrolü tamamlanamadı. Formu yeniden aç.';
+                return;
+            }
+            code.value = '';
+            input.readOnly = !!phone;
+            status.textContent = phone ? 'Kod doğrulanamadı. Kodu kontrol et veya yeni kod iste.' : 'Kod gönderilemedi. Numarayı kontrol edip biraz sonra tekrar dene.';
+        } finally { button.disabled = !!phoneRehearsal; }
+    };
+    $('#sheet').classList.add('open');
+    input.focus();
+}
+
 function openAuth(kind='signin') {
     const s=nakgoAuth.snapshot(), B=$('#sheetBody');
     if(!s.ready)return;
+    if(kind==='link-phone' && s.phoneAuth==='link' && s.user && !s.recovery && !s.user.verifiedPhone) return openPhoneAuth(s.user.id);
+    if(s.smsOnly && kind!=='profile') {
+        if(!s.user && ['signin','signup'].includes(kind)) openPhoneAuth();
+        return;
+    }
     if(!['signin','signup','recover','password','profile','change'].includes(kind))return;
     if(kind==='password'&&(!s.user||!s.recovery))return;
     if((kind==='profile'||kind==='change')&&!s.user)return;

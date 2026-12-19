@@ -163,6 +163,7 @@ async function initCloud() {
 // Supabase Auth is deliberately independent of the legacy host and demo records.
 // The pinned official browser SDK owns PKCE, session refresh and sign-out.
 const nakgoAuth = (() => {
+    let archiveDev = false;
     let client = null, revision = 0, started = false, retryTimer = null, retryCount = 0;
     const state = {enabled:false, ready:false, checked:false, user:null, profile:null, recovery:false, error:''};
     // Açılış kontrolü: hesap ayarı gelene kadar cihazdaki demo veri gösterilmez (ekranda anlık eski ilan görünmesin).
@@ -229,7 +230,7 @@ const nakgoAuth = (() => {
         if (current !== revision) return;
         retryCount = 0; clearTimeout(retryTimer); retryTimer = null;
         const user = data.user;
-        state.user = {id:user.id, email:user.email || ''};
+        state.user = {id:user.id, email:user.email || '', ...(user.phone_confirmed_at && user.phone ? {verifiedPhone:'+' + user.phone.replace(/^\+/, '')} : {})};
         state.profile = null; state.checked=true; changed();
         // Password recovery needs a verified identity, not a successful profile query.
         if (state.recovery) { state.error=''; changed(); return; }
@@ -299,6 +300,12 @@ const nakgoAuth = (() => {
             if (!response?.ok) return endBoot();
             const config = await response.json();
             if (!configOK(config)) return endBoot();
+            archiveDev = config.url === 'https://axkotffqrsddbrazhcwj.supabase.co';
+            state.smsBalance = archiveDev && config.smsBalance===true;
+            state.phoneRehearsal = archiveDev && config.phoneRehearsal===true;
+            if(state.phoneRehearsal)state.siteKey=config.siteKey;
+            state.phoneAuth = typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST ? '' : config.phoneAuth;
+            state.smsOnly = ['sms','sms-register'].includes(state.phoneAuth);
             booting = false; state.enabled = true; state.marketplace = config.marketplaceEnabled === true; changed();
             await loadSDK();
             client = window.supabase.createClient(config.url,config.publishableKey, {auth:{
@@ -342,6 +349,43 @@ const nakgoAuth = (() => {
         } catch(error) { endBoot(); if(state.enabled) {state.error=message(error); state.checked=!!client; changed(); if(recoveryReturn||callbackError)showReturn();} }
     }
 
+    async function phoneOtp(phone, account, token, challenge) {
+        const linking = account != null;
+        const validContext = () => !state.recovery && state.checked && (linking
+            ? state.phoneAuth === 'link' && state.user?.id === account && !state.user.verifiedPhone
+            : state.smsOnly && !state.user);
+        if (!validContext() || !/^\+905\d{9}$/.test(phone)) throw Error('Invalid context');
+        const auth = requireClient().auth;
+        if (linking) {
+            const current = await auth.getUser();
+            if (current.error || current.data.user?.id !== account || current.data.user.phone_confirmed_at || !validContext())
+                throw Error('Session changed');
+        }
+        if (state.phoneRehearsal) {
+            if(!linking || token!==undefined || !challenge)throw Error('Challenge required');
+            const {data,error}=await auth.getSession();
+            if(error || data.session?.user?.id!==account || !data.session.access_token || !validContext())throw Error('Session changed');
+            const res=await window.fetch('/api/auth/phone-check',{method:'POST',redirect:'error',cache:'no-store',
+                signal:timeoutSignal(10000),headers:{Authorization:'Bearer '+data.session.access_token,
+                    'X-Nakgo-Account':account,'X-Nakgo-Turnstile':challenge}});
+            const verdict=await res.json();
+            if(!res.ok || verdict.rehearsal!==true || !validContext())
+                throw Object.assign(Error('Challenge failed'),{stage:verdict.stage||'request'});
+            return {rehearsal:true};
+        }
+        if (token === undefined) {
+            const {error} = linking ? await auth.updateUser({phone})
+                : await auth.signInWithOtp({phone, options:{channel:'sms',shouldCreateUser:state.phoneAuth==='sms-register'}});
+            if (error) throw error;
+            return;
+        }
+        if (!/^\d{6}$/.test(token)) throw Error('Invalid code');
+        const {data,error} = await auth.verifyOtp({phone, token, type:linking ? 'phone_change' : 'sms'});
+        if (error) throw error;
+        await sync();
+        if (!data.user || state.user?.id !== data.user.id || (linking && state.user.id !== account) ||
+            state.user.verifiedPhone !== phone) throw Error('Phone not verified');
+    }
     async function signIn(email,password) {
         const {error} = await requireClient().auth.signInWithPassword({email,password});
         if(error)throw error;
@@ -421,7 +465,9 @@ const nakgoAuth = (() => {
         if(current!==revision || state.user?.id!==id)throw Error('Account changed');
         state.profile=result.data; state.error=''; changed();
     }
-    const listingColumns='id,owner_id,kind,from_city,to_city,from_district,to_district,expires_at,vehicle,body,amount,cargo,note,owner_label,available_on,available_until,available_time,loading_text,items,image_data,status,created_at,updated_at,contact_consent';
+    // Archive DEV does not expose owner labels or consent flags to readers.
+    const listingColumns='id,owner_id,kind,from_city,to_city,from_district,to_district,expires_at,vehicle,body,amount,cargo,note,available_on,available_until,available_time,loading_text,items,image_data,status,created_at,updated_at';
+    const readColumns=()=>archiveDev ? listingColumns : listingColumns+',owner_label,contact_consent';
     const listingFields=['from_city','to_city','from_district','to_district','vehicle','body','amount','cargo','note','available_on','available_until','available_time','loading_text','items','image_data','contact_phone','contact_consent'];
     function listingAccount() {
         if(!state.user || !state.profile || state.recovery)throw Error('Sign in required');
@@ -444,7 +490,7 @@ const nakgoAuth = (() => {
     }
     async function listListings({own=false,before=null}={}) {
         const account=listingAccount();
-        let query=requireClient().from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
+        let query=requireClient().from('listings').select(readColumns()).order('id',{ascending:false}).limit(50);
         if(own)query=query.eq('owner_id',account.id);
         else query=query.eq('status','active');
         if(before!==null) {
@@ -458,7 +504,7 @@ const nakgoAuth = (() => {
         if(!['load','truck'].includes(input?.kind))throw Error('Invalid kind');
         const values={kind:input.kind,owner_label:String(state.profile.display_name||'NakGo kullanıcısı').trim().slice(0,60)};
         for(const key of listingFields)if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
-        return listingResult(await requireClient().from('listings').insert(values).select(listingColumns).single(),account);
+        return listingResult(await requireClient().from('listings').insert(values).select(readColumns()).single(),account);
     }
     async function updateListing(id,input) {
         const account=listingAccount();
@@ -466,13 +512,13 @@ const nakgoAuth = (() => {
         const values={};
         for(const key of [...listingFields,'status'])if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
         if(!Object.keys(values).length)throw Error('No editable fields');
-        return listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account);
+        return listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(readColumns()).single(),account);
     }
     // channel: 'call' veya 'whatsapp'; yalnız sayım içindir, sunucu kişi bilgisi tutmaz.
     async function listingContact(id,channel){const account=listingAccount();if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid listing');const counted=channel==='call'||channel==='whatsapp';return listingResult(await (counted?requireClient().rpc('nakgo_listing_contact',{p_id:id,p_channel:channel}):requireClient().rpc('nakgo_listing_contact',{p_id:id})),account);}
     async function listFavorites({before=null,details=false}={}) {
         const account=listingAccount();
-        let q=requireClient().from('listing_favorites').select(details?'listing_id,listing:listings('+listingColumns+')':'listing_id')
+        let q=requireClient().from('listing_favorites').select(details?'listing_id,listing:listings('+readColumns()+')':'listing_id')
             .order('listing_id',{ascending:false}).limit(details?50:200);
         if(before!==null){if(!Number.isSafeInteger(before)||before<1)throw Error('Invalid cursor');q=q.lt('listing_id',before);}
         return listingResult(await q,account);
@@ -509,6 +555,15 @@ const nakgoAuth = (() => {
         return listingResult(await requireClient().rpc('nakgo_route_alerts_seen'),account);
     }
     const messageResult=async(q,account)=>listingResult(await (typeof q.abortSignal==='function'&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?q.abortSignal(AbortSignal.timeout(15000)):q),account);
+    async function smsBalance(){
+        if(!state.smsBalance || typeof ADMIN_HOST==='undefined' || !ADMIN_HOST)throw Error('Unavailable');
+        const account=listingAccount(), {data,error}=await requireClient().auth.getSession();
+        if(error || data.session?.user?.id!==account.id || !data.session.access_token)throw Error('Session changed');
+        const response=await window.fetch('/api/auth/sms-balance',{cache:'no-store',redirect:'error',
+            headers:{Authorization:'Bearer '+data.session.access_token},signal:timeoutSignal(5500)});
+        if(!response.ok)throw Error('Unavailable');
+        return listingResult({data:await response.json()},account);
+    }
     async function adminRole(){const account=listingAccount();return messageResult(requireClient().rpc('nakgo_admin_role'),account);}
     async function adminPage(section,offset=0,search='',filter='',query=null){const account=listingAccount(),args={p_section:section,p_offset:offset,p_search:search};if(filter)args.p_filter=filter;if(query&&typeof query==='object'&&Object.keys(query).length)args.p_query=query;return messageResult(requireClient().rpc('nakgo_admin_page',args),account);}
     async function adminLive(kind=''){const account=listingAccount();if(!['','load','truck'].includes(kind))throw Error('Invalid kind');return messageResult(requireClient().rpc('nakgo_admin_live',{p_kind:kind}),account);}
@@ -524,7 +579,7 @@ const nakgoAuth = (() => {
         if(!['user','listing'].includes(kind)||typeof target!=='string'||typeof reason!=='string'||reason.trim().length<3||reason.trim().length>500||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw Error('Invalid moderation');
         return messageResult(requireClient().rpc('nakgo_admin_moderate',{p_kind:kind,p_target:target,p_action:action,p_reason:reason.trim(),p_revision:expectedRevision}),account);
     }
-    return {adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,listListings,listingContact,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen};
+    return {phoneOtp,smsBalance,adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,listListings,listingContact,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen};
 })();
 
 // Real listings are session-scoped; demo state never receives account records.
@@ -549,7 +604,18 @@ const nakgoMarket = (() => {
             generation++; busy=false; error=''; feedBefore=ownBefore=null; feedMore=ownMore=false;
             if(!locked() && (next||nextGuest)) demo={data:JSON.parse(JSON.stringify(stateData())),incoming,carriers,names,appr,events,allO,seen};
             const startup=!account&&!guestMode;
-            empty(); account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
+            empty();
+            if (next || nextGuest) {
+                calc = {...defaultCalc};
+                try {
+                    const prefs = JSON.parse(localStorage.getItem('ng-route-fuel') || 'null');
+                    if (prefs && fuelEstimate({...calc,cons:prefs.cons,fuel:prefs.fuel})) {
+                        calc.cons = prefs.cons;
+                        calc.fuel = prefs.fuel;
+                    }
+                } catch {}
+            }
+            account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
             if(!next && !nextGuest && demo) {
                 applyState(demo.data); ({incoming,carriers,names,appr,events,allO,seen}=demo); demo=null;
             }
@@ -563,7 +629,7 @@ const nakgoMarket = (() => {
     }
     function mapped(r) {
         return {id:r.kind==='truck'?'t'+r.id:r.id,remoteId:r.id,_remote:true,uid:r.owner_id,mine:r.owner_id===account,
-            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
+            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:r.amount == null ? null : Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
             owner:r.owner_label||'NakGo üyesi',who:r.owner_label||'NakGo üyesi',date:r.available_on||'',dateEnd:r.available_until||'',time:r.available_time||'',...(r.loading_text!=null?{dateText:r.loading_text}:{}),note:r.note||'',
             items:r.items||[],img:imgOk(r.image_data)?r.image_data:'',closed:r.status!=='active'||Date.parse(r.expires_at)<=Date.now(),shut:r.status!=='active',expiresAt:Date.parse(r.expires_at),archived:r.status==='archived',
             ts:Date.parse(r.created_at),rate:'Yeni'};
