@@ -33,8 +33,7 @@ function createWorker({env=process.env,storeFactory=()=>createStore({env})}={}){
  let limit;try{limit=batchSize(env);}catch{return reply(503,{error:'invalid_batch_size'});}
  try{
   const store=storeFactory();const result=await processBatch(store,limit);
-  // Privacy retention: source text 30 days, review snapshots 90 days.
-  await store.purge();
+  // Cleanup is a separately authorized maintenance operation, never part of ingestion.
   return reply(200,result);
  }catch{return reply(503,{error:'retry_later'});}
 };}
