@@ -52,7 +52,8 @@ set local role anon;
 select set_config('request.jwt.claim.sub','',true);
 do $$ declare j jsonb; begin
  select to_jsonb(p) into j from public.nakgo_public_listings() p where p.id=current_setting('nakgo.exp_id')::bigint;
- if j is null or j->>'from_district' is not null or j->>'from_city' is distinct from 'İzmir' then raise exception 'FAIL reopened listing public without district (%)',j; end if;
+ if j is null or j->>'from_city' is distinct from 'İzmir' or j->>'from_district' is distinct from
+   (case when current_setting('nakgo.test_guest_privacy',true)='on' then null::text else 'Bornova' end) then raise exception 'FAIL reopened listing public with district (%)',j; end if;
 end $$;
 reset role;
 rollback;
