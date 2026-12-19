@@ -80,7 +80,7 @@ function postError(x, isTruck = false, step = 2) {
     if (!cities.includes(x.from) || !cities.includes(x.to)) return "Çıkış ve varış şehrini seç";
     if (x.from === x.to) return "Çıkış ve varış şehri farklı olmalı";
     if (step < 1) return "";
-    if (!positiveAmount(isTruck ? x.cap : x.ton)) return "Geçerli, sıfırdan büyük bir tonaj gir";
+    if (isTruck ? !positiveAmount(x.cap) : x.ton != null && !positiveAmount(x.ton)) return "Geçerli, sıfırdan büyük bir tonaj gir";
     if (!isTruck && !String(x.cargo || "").trim()) return "Yük cinsini gir";
     if (!vehicles.includes(x.veh) || !bodies.includes(x.body)) return "Araç ve kasa tipini seç";
     if (step < 2) return "";
@@ -100,12 +100,18 @@ function fuelEstimate(values) {
     return [distance,litres,fuel,extras,total].every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER) ? {distance,litres,fuel,extras,total} : null;
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
+function routeFuel(km) {
+    if (!(km > 0 && calc.fuel > 0 && calc.cons > 0)) return "";
+    const value = fuelEstimate({km, cons:calc.cons, fuel:calc.fuel, toll:0, other:0, back:false});
+    return value ? "≈ " + fmt(Math.round(value.fuel)) : "";
+}
+const tonSuffix = ton => ton == null ? "" : " · " + ton + " ton";
 const imageDataOK = (u, max=250000) => typeof u === "string" && u.length < max && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u);
 function normalizeListing(v) {
     if (!isRecord(v) || !["number","string"].includes(typeof v.id) || !String(v.id) || typeof v.from !== "string" || typeof v.to !== "string") return null;
     const x={...v};
     for (const k of ["cargo","note","owner","who","veh","body","phone","uid","date"]) if (k in x) x[k]=String(x[k]??"");
-    for (const k of ["ton","cap","km","ts","featUntil","stage"]) if(k in x) x[k]=Number.isFinite(+x[k])?Math.max(0,+x[k]):0;
+    for (const k of ["ton","cap","km","ts","featUntil","stage"]) if(k in x && !(k==="ton" && x[k] == null)) x[k]=Number.isFinite(+x[k])?Math.max(0,+x[k]):0;
     if(Array.isArray(x.items)) x.items=x.items.filter(isRecord).slice(0,6).map(i=>({n:String(i.n||""),q:positiveAmount(i.q)?+i.q:0,u:String(i.u||"")}));
     else delete x.items;
     if (!imageDataOK(x.img,60000)) delete x.img;
