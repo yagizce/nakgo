@@ -20,7 +20,17 @@ const root=path.resolve(__dirname,'..');
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
  create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner_id text,metadata jsonb);
  alter table storage.objects enable row level security;grant select,insert,update,delete on storage.objects to authenticated;`);
- for(const f of fs.readdirSync(path.join(root,'supabase/migrations')).sort())await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8'));
+ // Require the exact reviewed migration before expecting the PostgREST HTTP 409 contract.
+ let conflictCode='40001';
+ for(const f of fs.readdirSync(path.join(root,'supabase/migrations')).sort()){
+  const sql=fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8');
+  if(f==='20261118120000_admin_moderate_conflict.sql'){
+   assert.equal(require('node:crypto').createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'),
+    'a8a38b0d815042289f677885bc721e047d40010c4ef51b94115105f042c19c4d','unreviewed conflict migration');
+   conflictCode='PT409';
+  }
+  await db.exec(sql);
+ }
  for(const id of ids){await query('insert into auth.users values($1,$2)',[id,id===unverified?null:new Date().toISOString()]);await as(id,"insert into public.profiles(id,display_name,account_type) values($1,$2,'carrier')",[id,id===owner?'Test Owner':'Test User']);}
  await query('insert into private.admin_members(user_id,active) values($1,true),($2,false),($3,false)',[admin,partner,unverified]);
  const page=(id,section='users')=>as(id,'select public.nakgo_admin_page($1,0,\'\') data',[section]);
@@ -42,7 +52,7 @@ const root=path.resolve(__dirname,'..');
  const moderated=await moderate(admin,'listing',listing,'remove');check(moderated[0].data.revision===1,'listing removal advances revision');
  check((await as(carrier,'select id from public.listings where id=$1',[listing])).length===0,'removed listing hidden from other users');
  await denied(()=>as(owner,"update public.listings set status='active' where id=$1",[listing]),'42501','owner cannot republish removed listing');
- await denied(()=>moderate(admin,'listing',listing,'restore',0),'40001','stale partner rejected');
+ await denied(()=>moderate(admin,'listing',listing,'restore',0),conflictCode,'stale partner rejected');
  await moderate(admin,'listing',listing,'restore',1);
  check((await query('select status from public.listings where id=$1',[listing]))[0].status==='closed','restored listing stays closed');
  await as(owner,"update public.listings set status='active' where id=$1",[listing]);
@@ -50,7 +60,7 @@ const root=path.resolve(__dirname,'..');
  await denied(()=>createListing(carrier),'42501','suspended listing creation denied');
  await denied(()=>as(carrier,"update public.profiles set display_name='Changed' where id=$1",[carrier]),'42501','suspended profile mutation denied');
  await denied(()=>as(carrier,'select public.nakgo_set_favorite($1,true)',[listing]),'42501','suspended favorite insert denied');
- await denied(()=>moderate(admin,'user',carrier,'resume',0),'40001','stale account action rejected');
+ await denied(()=>moderate(admin,'user',carrier,'resume',0),conflictCode,'stale account action rejected');
  await moderate(admin,'user',carrier,'resume',1);
  await as(carrier,'select public.nakgo_set_favorite($1,true)',[listing]);
  check((await query('select count(*)::int n from public.listing_favorites where user_id=$1',[carrier]))[0].n===1,'resumed favorite succeeds');
@@ -82,7 +92,13 @@ const root=path.resolve(__dirname,'..');
  for(const fixture of fs.readdirSync(path.join(root,'supabase/tests')).filter(f=>f.endsWith('.sql')).sort()){
   await db.exec('reset role');await query("select set_config('request.jwt.claim.sub','',false)");
   const before=await inventory();
-  try{await db.exec(fs.readFileSync(path.join(root,'supabase/tests',fixture),'utf8'));}
+  let fixtureSql=fs.readFileSync(path.join(root,'supabase/tests',fixture),'utf8');
+  if(fixture==='admin-moderation.sql' && conflictCode==='PT409'){
+   const legacy='exception when serialization_failure then null;end;';
+   assert.equal(fixtureSql.split(legacy).length-1,2,'expected two legacy revision checks');
+   fixtureSql=fixtureSql.replaceAll(legacy,"exception when sqlstate 'PT409' then null;end;");
+  }
+  try{await db.exec(fixtureSql);}
   catch(error){await db.exec('rollback;reset role');throw Error(fixture+': '+error.message,{cause:error});}
   assert.equal(await inventory(),before,fixture+' must roll back its fixtures');
   console.log('SQL fixture PASS: '+fixture+'; rows unchanged after rollback');
