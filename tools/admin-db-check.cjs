@@ -26,7 +26,16 @@ const root=path.resolve(__dirname,'..');
  // Production'daki depo dışı nesne: Supabase panelinin "RLS'yi otomatik aç" ayarı bu fonksiyonu misafir ve üyeye açık oluşturur.
  await db.exec(`create function public.rls_auto_enable() returns event_trigger language plpgsql security definer set search_path='' as $$begin end$$;
  grant execute on function public.rls_auto_enable() to public,anon,authenticated;`);
- for(const f of fs.readdirSync(path.join(root,'supabase/migrations')).sort())await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8'));
+ // This chain always requires the reviewed PostgREST HTTP 409 migration.
+ const conflictMigration='20261118120000_admin_moderate_conflict.sql';
+ const migrations=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
+ assert.ok(migrations.includes(conflictMigration),'missing conflict migration');
+ for(const f of migrations){
+  const sql=fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8');
+  if(f===conflictMigration)assert.equal(require('node:crypto').createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'),
+   'a8a38b0d815042289f677885bc721e047d40010c4ef51b94115105f042c19c4d','unreviewed conflict migration');
+  await db.exec(sql);
+ }
  for(const r of ['public','anon','authenticated'])check(!(await query(`select has_function_privilege($1,'public.rls_auto_enable()','EXECUTE') x`,[r]))[0].x,'rls_auto_enable kapalı: '+r);
  for(const id of ids){await query('insert into auth.users values($1,$2)',[id,id===unverified?null:new Date().toISOString()]);await as(id,"insert into public.profiles(id,display_name,account_type) values($1,$2,'carrier')",[id,id===owner?'Test Owner':'Test User']);}
  await query('insert into private.admin_members(user_id,active) values($1,true),($2,false),($3,false)',[admin,partner,unverified]);
