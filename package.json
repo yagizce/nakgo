@@ -7,7 +7,7 @@
     "start": "node tools/serve.js",
     "dev": "node tools/serve.js",
     "bundle": "node tools/bundle.js",
-    "test": "node tools/bundle.js --check && node tools/dev.js lint && node tests/run.js",
+    "test": "node tools/bundle.js --check && node tools/dev.js lint && node tests/run.js && node --test tests/server/*.test.mjs",
     "test:e2e": "python tests/e2e.py",
     "test:shots": "python tests/e2e.py --shots",
     "test:all": "npm test && npm run test:e2e",
@@ -18,6 +18,8 @@
     "test:static": "node tests/gate/static.js && python tests/gate/static_html.py",
     "test:gate": "node --test tests/gate/control.test.js",
     "test:browser": "python tests/gate/browser.py",
+    "test:db": "node tools/admin-db-check.cjs && node tools/schema-check.cjs && node tools/api-contract.cjs && node tools/contract-mutations.cjs && node --test tests/db/*.test.cjs && npm run -s test:backup",
+    "test:backup": "node tools/backup/privilege-audit.cjs --invariants && node --test --test-concurrency=1 tests/backup/*.test.cjs",
     "whatsapp:test": "node --test tests/whatsapp/*.test.cjs",
     "whatsapp:parse": "node tools/whatsapp-parse.js",
     "build:vercel": "node tools/bundle.js && node tools/whatsapp-web-output.js"
