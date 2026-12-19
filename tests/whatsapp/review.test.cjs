@@ -93,3 +93,13 @@ test('only posts with phone, route and vehicle type read from the message become
  assert.deepEqual(saved.map(d=>d.length),[1,0]);
  assert.equal(saved[0][0].fields.destinations[0].city,'Antalya');
 });
+test('authenticated worker processes queue without invoking retention',async()=>{
+ const secret='s'.repeat(32);
+ let attempted=false;
+ const handler=createWorker({env:{WHATSAPP_WORKER_SECRET:secret},storeFactory:()=>({
+  claim:async()=>null,purge:async()=>{attempted=true;}
+ })});
+ const r=await handler(new Request('https://example.invalid',{method:'POST',headers:{authorization:'Bearer '+secret}}));
+ assert.equal(r.status,200);
+ assert.equal(attempted,false);
+});
