@@ -1,5 +1,17 @@
 -- Inactive by default: existing worker purge flag remains false.
 begin;
+-- In the combined schema #193 makes weight optional for loads only.
+-- Keep the older review branch's constraint intact when run on its own.
+do $compat$
+begin
+ if exists(select 1 from pg_constraint where conrelid='public.listings'::regclass
+           and conname='listings_truck_capacity_required' and convalidated) then
+  alter table public.listings drop constraint listings_amount_check,
+   add constraint listings_amount_check check (
+    (amount is null and kind='load') or
+    (amount is not null and amount>0 and amount<=9007199254740991));
+ end if;
+end $compat$;
 create table private.wa_erasure_events (
  id bigint generated always as identity primary key,
  object_kind text not null check(object_kind in ('source','draft')),
@@ -22,18 +34,31 @@ create trigger protect_wa_erasure_event before update or delete on private.wa_er
  for each row execute function private.wa_guard_event();
 -- Explicit source holds and links in historical reviews protect the entire message.
 alter table private.wa_sources add column retention_hold boolean not null default false;
+-- Legacy review installations have no legal archive. Fail closed for links
+-- with no verifiable owner or no hold registry.
+create function private.wa_link_held(p_listing bigint) returns boolean
+language plpgsql stable set search_path='' as $$
+declare actor uuid;
+begin
+ select owner_id into actor from public.listings where id=p_listing;
+ if actor is null or to_regclass('private.legal_holds') is null then return true;end if;
+ return exists(select 1 from private.legal_holds h where h.released_at is null
+  and (h.listing_id=p_listing or h.user_id=actor));
+end $$;
+revoke all on function private.wa_link_held(bigint) from public,anon,authenticated;
 create function private.wa_retention_blocked(p_source bigint) returns boolean
 language sql stable set search_path='' as $$
  with links as (
-   select d.listing_id id from private.wa_drafts d where d.source_id=p_source
+   select d.listing_id id from private.wa_drafts d where d.source_id=p_source and d.listing_id is not null
    union
-   select l.id from private.wa_drafts d join private.wa_audit a on a.draft_id=d.id
-    join public.listings l on l.id::text in (a.before_value->>'listing_id',a.after_value->>'listing_id')
-    where d.source_id=p_source
+   select v.id::bigint from private.wa_drafts d join private.wa_audit a on a.draft_id=d.id
+    cross join lateral (values(a.before_value->>'listing_id'),(a.after_value->>'listing_id')) v(id)
+    where d.source_id=p_source and v.id is not null
  )
  select exists(select 1 from private.wa_sources where id=p_source and retention_hold)
  or exists(select 1 from links x where
-    exists(select 1 from private.listing_moderation where listing_id=x.id)
+    private.wa_link_held(x.id)
+    or exists(select 1 from private.listing_moderation where listing_id=x.id)
     or exists(select 1 from public.transport_jobs where listing_id=x.id)
     or exists(select 1 from public.listing_conversations where listing_id=x.id))
 $$;
