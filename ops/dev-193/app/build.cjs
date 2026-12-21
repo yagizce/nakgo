@@ -16,14 +16,28 @@ function previewFetch(input,init={}){
  const read=method==='GET'&&(/^\/rest\/v1\/(profiles|listings|listing_favorites|route_alerts)$/.test(u.pathname)||u.pathname==='/auth/v1/user');
  const sign=method==='POST'&&((u.pathname==='/auth/v1/token'&&['password','refresh_token'].includes(u.searchParams.get('grant_type')))||(u.pathname==='/auth/v1/logout'&&u.searchParams.get('scope')==='local'));
  const rpc=method==='POST'&&/^\/rest\/v1\/rpc\/(nakgo_public_listings|nakgo_app_settings|nakgo_admin_role)$/.test(u.pathname);
+ if(u.origin==='https://axkotffqrsddbrazhcwj.supabase.co'&&method==='POST'&&u.pathname==='/rest/v1/rpc/nakgo_listing_close'&&!u.search){
+  return request.clone().json().then(data=>{
+   if(!data||Object.keys(data).length!==1||!Number.isSafeInteger(data.p_id)||data.p_id<=0||
+     !/^Bearer [^ ]+$/i.test(request.headers.get('authorization')||''))throw Error('DEV close request refused');
+   return fetch(request,{redirect:'error'});
+  });
+ }
  if(u.origin!=='https://axkotffqrsddbrazhcwj.supabase.co'||!(read||sign||rpc))return Promise.reject(Error('DEV read only'));
  return fetch(request,{redirect:'error'});
 }
 once('client = window.supabase.createClient(config.url,config.publishableKey, {auth:{','client = window.supabase.createClient(config.url,config.publishableKey, {global:{fetch:'+previewFetch.toString()+'},auth:{');
 once('detectSessionInUrl:true','detectSessionInUrl:false');
+once("},async()=>listingResult(await requireClient().from('listings').update(values)", `},async()=>{
+            if(values.status==='closed'&&Object.keys(values).length===1){
+                const result=await requireClient().rpc('nakgo_listing_close',{p_id:id});
+                return listingResult(result,account);
+            }
+            return listingResult(await requireClient().from('listings').update(values)`);
+once(".eq('owner_id',account.id).select(listingColumns).single(),account));", ".eq('owner_id',account.id).select(listingColumns).single(),account);});");
 once("function openAuth(kind='signin') {","function openAuth(kind='signin') { if(kind!=='signin')return toast('DEV · Yalnız mevcut hesapla giriş');");
 once('</style>',`#account-google,#account-forgot,#account-register,#account-delete,#listing-owner-blocks,.auth-switch-copy,.auth-divider,.auth-methods,[data-auth-open="signup"],[data-auth-open="change"],[data-auth-open="profile"]{display:none!important}
-body::after{content:"DEV 193 · Salt okunur";position:fixed;right:3px;top:1px;z-index:99999;pointer-events:none;background:#153b41;color:#fff;font-size:10px;padding:1px 6px}
+body::after{content:"DEV 193 · İlan kapatma açık";position:fixed;right:3px;top:1px;z-index:99999;pointer-events:none;background:#153b41;color:#fff;font-size:10px;padding:1px 6px}
 </style>`);
 once('function routeFuel(km) {',fs.readFileSync(path.join(__dirname,'settings.js'),'utf8')+'\nfunction routeFuel(km) {');
 once('km > 0 && calc.fuel > 0','km > 0 && listingFuelPrice() > 0');

@@ -33,8 +33,14 @@ try{
   assert(await previewFetch(project+url,{method}));
  for(const [method,url] of [['GET','https://example.invalid/rest/v1/listings'],['POST',project+'/rest/v1/listings'],['POST',project+'/rest/v1/rpc/nakgo_admin_tools'],['GET',project+'/rest/v1/panel_preferences'],['PATCH',project+'/rest/v1/profiles'],['POST',project+'/auth/v1/otp'],['POST',project+'/rest/v1/rpc/nakgo_wa_purge'],['DELETE',project+'/rest/v1/listings']])
   await assert.rejects(previewFetch(url,{method}),/DEV read only/);
+ const close=project+'/rest/v1/rpc/nakgo_listing_close';
+ const request={method:'POST',headers:{authorization:'Bearer example','content-type':'application/json'}};
+ assert(await previewFetch(close,{...request,body:'{"p_id":123}'}));
+ for(const body of ['{"p_id":0}','{"p_id":123,"owner_id":"other"}','{"p_id":"123"}'])
+  await assert.rejects(previewFetch(close,{...request,body}),/refused/);
+ await assert.rejects(previewFetch(close,{method:'POST',body:'{"p_id":123}'}),/refused/);
 }finally{global.fetch=old}
-console.log('Workers + DEV read-only allowlist OK');
+console.log('Workers + DEV limited listing closure allowlist OK');
 
 import {createHash} from 'node:crypto';
 const html=fs.readFileSync(new URL('site/index.html',import.meta.url),'utf8').replaceAll('\r\n','\n');

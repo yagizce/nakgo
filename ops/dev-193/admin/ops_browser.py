@@ -28,8 +28,11 @@ with sync_playwright() as p:
    assert not t.locator('.adm [data-admin-do],#admin-bulk').count()
    if k in ['overview','listings']:assert t.locator('[data-admin-action]').count()>=3
    if k in ['listings','archive','overview']:
-    expect(t.locator('.adm-row img')).to_have_count(1)
-    expect(t.locator('.adm-row').first.locator('img')).to_have_count(1)
+    listing_rows=t.locator('.adm-row')
+    expect(listing_rows).to_have_count(3)
+    expect(listing_rows.nth(0).locator('img[alt="WhatsApp"]')).to_have_count(1)
+    expect(listing_rows.nth(1).locator('img')).to_have_count(0)
+    expect(listing_rows.nth(2).locator('img')).to_have_count(0)
    assert not t.locator('[data-admin-section=wa]').count()
    if k in ['security','reports','health','overview','moderation']: assert 'DEV sürümünde alınamıyor' not in t.locator('.adm').inner_text()
    if k=='live':expect(t.locator('.adm-live-kpis')).to_contain_text('DEV ölçümü yok')
