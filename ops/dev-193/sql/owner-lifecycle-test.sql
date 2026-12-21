@@ -19,14 +19,14 @@ if not exists(select 1 from public.listings where id=i and to_city='İzmir' and 
 end$$;
 do $$declare i bigint:=current_setting('test.listing')::bigint; result jsonb; expiry timestamptz;begin
 perform set_config('request.jwt.claim.sub',current_setting('test.reader'),true);
-begin perform public.nakgo_listing_close(i);raise exception 'other account closed';exception when insufficient_privilege then null;end;
+begin perform public.nakgo_listing_set_active(i,false);raise exception 'other account closed';exception when insufficient_privilege then null;end;
 perform set_config('request.jwt.claim.sub',current_setting('test.owner'),true);
 select expires_at into strict expiry from public.listings where id=i;
-result:=public.nakgo_listing_close(i);
+result:=public.nakgo_listing_set_active(i,false);
 if result->>'status'<>'closed' or (result->>'expires_at')::timestamptz is distinct from expiry
  or result ?| array['contact_phone','contact_consent','owner_label'] then raise exception 'closure or projection';end if;
 if not exists(select 1 from jsonb_array_elements(public.nakgo_my_listings(null)) j where (j->>'id')::bigint=i and j->>'status'='closed') then raise exception 'closed missing';end if;
-if public.nakgo_listing_close(i) is distinct from result then raise exception 'retry';end if;
+if public.nakgo_listing_set_active(i,false) is distinct from result then raise exception 'retry';end if;
 if exists(select 1 from public.nakgo_public_listings(null) l where l.id=i) then raise exception 'still public';end if;
 perform set_config('request.jwt.claim.sub',current_setting('test.reader'),true);
 begin perform public.nakgo_listing_contact(i,'call');raise exception 'closed contact allowed';exception when insufficient_privilege then null;end;
@@ -38,6 +38,6 @@ if result->>'status'<>'active' or (result->>'expires_at')::timestamptz<>statemen
 if public.nakgo_listing_set_active(i,true) is distinct from result then raise exception 'reopen retry changed';end if;
 end$$;
 reset role;
-select not has_function_privilege('anon','public.nakgo_listing_close(bigint)','execute') guest_denied,
+select not has_function_privilege('anon','public.nakgo_listing_set_active(bigint,boolean)','execute') guest_denied,
 not has_column_privilege('authenticated','public.listings','contact_phone','select') as phone_column_private;
 rollback;

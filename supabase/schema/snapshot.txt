@@ -576,7 +576,6 @@ execute public.nakgo_delete_my_account() authenticated
 execute public.nakgo_legal_action(p_action text, p_data jsonb) authenticated
 execute public.nakgo_legal_page(p_section text, p_offset integer, p_query jsonb) authenticated
 execute public.nakgo_list_listing_owner_blocks() authenticated
-execute public.nakgo_listing_close(p_id bigint) authenticated
 execute public.nakgo_listing_contact(p_id bigint, p_channel text) authenticated
 execute public.nakgo_listing_items_valid(items jsonb) authenticated
 execute public.nakgo_listing_set_active(p_id bigint, p_active boolean) authenticated
@@ -704,7 +703,6 @@ function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search
 function public.nakgo_legal_action(p_action text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=ca6ad5bf6824288dd3026f0e3ae493e2
 function public.nakgo_legal_page(p_section text, p_offset integer, p_query jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=8582df42730fbdf256c54da0c9b2a9d2
 function public.nakgo_list_listing_owner_blocks() returns TABLE(id uuid, owner_label text) definer vol=v cfg=search_path="" body=0f0d8cd991f2e9181da148d099cebfb8
-function public.nakgo_listing_close(p_id bigint) returns jsonb invoker vol=v cfg=search_path="" body=2d1ab9414ab5acb1aa34d75bf1a94885
 function public.nakgo_listing_contact(p_id bigint, p_channel text) returns text definer vol=v cfg=search_path="" body=6a3a8d71e76f4ef8ab79be73cbcd5d88
 function public.nakgo_listing_items_valid(items jsonb) returns boolean invoker vol=i cfg=search_path="" body=7e921d4beda13a6780a0f057f3a61e2d
 function public.nakgo_listing_set_active(p_id bigint, p_active boolean) returns jsonb definer vol=v cfg=search_path="" body=7a89dfba4264c8077aca5875c43e84cd

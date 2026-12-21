@@ -60,18 +60,11 @@ revoke all on function public.nakgo_listing_set_active(bigint,boolean) from publ
 grant execute on function public.nakgo_listing_set_active(bigint,boolean) to authenticated;
 
 
-create or replace function public.nakgo_listing_close(p_id bigint) returns jsonb
-language sql set search_path='' as $$
- select public.nakgo_listing_set_active(p_id,false)
-$$;
-revoke all on function public.nakgo_listing_close(bigint) from public,anon,authenticated;
-grant execute on function public.nakgo_listing_close(bigint) to authenticated;
 do $$
 begin
  if exists(select 1 from pg_roles where rolname='service_role') then
   revoke all on function private.owner_listing_v0(public.listings),
-   public.nakgo_my_listings(bigint),public.nakgo_listing_set_active(bigint,boolean),
-   public.nakgo_listing_close(bigint) from service_role;
+   public.nakgo_my_listings(bigint),public.nakgo_listing_set_active(bigint,boolean) from service_role;
  end if;
 end $$;
 commit;
