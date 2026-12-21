@@ -39,10 +39,6 @@ body::after{content:"DEV 193 · İlan durumu";position:fixed;right:3px;top:1px;z
 </style>`);
 html=html.replaceAll('publishButton.onclick = async () => {', "publishButton.onclick = async () => { if(devSettings.maintenance)return toast('Bakım sırasında ilan yayımlanamaz.');");
 once('function openCalc() {', 'function openCalc() { let customFuel=false;');
-once('value="${calc[k]}"', 'value="${k==="fuel"?listingFuelPrice():calc[k]}"');
-once('const value=fuelEstimate(calc);','const value=fuelEstimate({...calc,fuel:customFuel?calc.fuel:listingFuelPrice()});');
-once('Object.assign(calc,patch);','Object.assign(calc,patch);if(Object.hasOwn(patch,"fuel"))customFuel=true;');
-once('i=>i.value=calc[i.dataset.k]', 'i=>i.value=i.dataset.k==="fuel"&&!customFuel?listingFuelPrice():calc[i.dataset.k]');
 html=html.replaceAll('\r\n','\n');
 const rules=JSON.parse(git('show','HEAD:vercel.json')).headers;
 const lines=[];
