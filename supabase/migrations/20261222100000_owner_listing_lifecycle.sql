@@ -7,7 +7,7 @@ language sql stable set search_path='' as $$
   l.available_on,l.available_until,l.available_time,l.loading_text,l.items,l.image_data,
   l.status,l.created_at,l.updated_at) result
 $$;
-revoke all on function private.owner_listing_v0(public.listings) from public,anon,authenticated,service_role;
+revoke all on function private.owner_listing_v0(public.listings) from public,anon,authenticated;
 
 create function public.nakgo_my_listings(p_before bigint default null) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -27,7 +27,7 @@ begin
     and to_jsonb(x)->>'redacted_at' is null
   order by x.id desc limit 50) l);
 end $$;
-revoke all on function public.nakgo_my_listings(bigint) from public,anon,authenticated,service_role;
+revoke all on function public.nakgo_my_listings(bigint) from public,anon,authenticated;
 grant execute on function public.nakgo_my_listings(bigint) to authenticated;
 
 create function public.nakgo_listing_set_active(p_id bigint,p_active boolean)
@@ -56,7 +56,7 @@ begin
  end if;
  return private.owner_listing_v0(listing);
 end $$;
-revoke all on function public.nakgo_listing_set_active(bigint,boolean) from public,anon,authenticated,service_role;
+revoke all on function public.nakgo_listing_set_active(bigint,boolean) from public,anon,authenticated;
 grant execute on function public.nakgo_listing_set_active(bigint,boolean) to authenticated;
 
 
@@ -64,6 +64,14 @@ create or replace function public.nakgo_listing_close(p_id bigint) returns jsonb
 language sql set search_path='' as $$
  select public.nakgo_listing_set_active(p_id,false)
 $$;
-revoke all on function public.nakgo_listing_close(bigint) from public,anon,authenticated,service_role;
+revoke all on function public.nakgo_listing_close(bigint) from public,anon,authenticated;
 grant execute on function public.nakgo_listing_close(bigint) to authenticated;
+do $$
+begin
+ if exists(select 1 from pg_roles where rolname='service_role') then
+  revoke all on function private.owner_listing_v0(public.listings),
+   public.nakgo_my_listings(bigint),public.nakgo_listing_set_active(bigint,boolean),
+   public.nakgo_listing_close(bigint) from service_role;
+ end if;
+end $$;
 commit;
