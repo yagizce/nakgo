@@ -37,8 +37,6 @@ once("function openAuth(kind='signin') {","function openAuth(kind='signin') { if
 once('</style>',`#account-google,#account-forgot,#account-register,#account-delete,#listing-owner-blocks,.auth-switch-copy,.auth-divider,.auth-methods,[data-auth-open="signup"],[data-auth-open="change"],[data-auth-open="profile"]{display:none!important}
 body::after{content:"DEV 193 · İlan durumu";position:fixed;right:3px;top:1px;z-index:99999;pointer-events:none;background:#153b41;color:#fff;font-size:10px;padding:1px 6px}
 </style>`);
-html=html.replaceAll('publishButton.onclick = async () => {', "publishButton.onclick = async () => { if(devSettings.maintenance)return toast('Bakım sırasında ilan yayımlanamaz.');");
-once('function openCalc() {', 'function openCalc() { let customFuel=false;');
 html=html.replaceAll('\r\n','\n');
 const rules=JSON.parse(git('show','HEAD:vercel.json')).headers;
 const lines=[];
