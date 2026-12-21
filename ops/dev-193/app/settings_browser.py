@@ -15,9 +15,9 @@ with sync_playwright() as p:
   t.evaluate("""()=>{
     tab='list';calc.fuel=60;calc.cons=32;render();
     window.sample={announcement:'<img src=x onerror=alert(1)>',fuel:50.25,maintenance:true};
-    startDevSettings({rpc:key=>{if(key!=='nakgo_app_settings')throw Error('RPC');return {abortSignal:async()=>({data:sample})}}});
+    startAppSettings(async()=>({data:sample}));
   }""")
-  note=t.locator('#dev-app-notice')
+  note=t.locator('#app-settings-notice')
   expect(note).to_contain_text('Bakım',timeout=3000)
   assert not note.locator('img').count()
   assert t.evaluate("routeFuel(100).includes('1.608') && routeCosts(100)[2][1].includes('50.25') && calc.fuel===60")
@@ -25,7 +25,7 @@ with sync_playwright() as p:
   assert t.locator('#calc-fuel').input_value()=='50.25'
   assert t.evaluate("calc.fuel===60")
   t.evaluate("closeSheet()")
-  t.evaluate("""()=>{const m=document.getElementById('main');tab='post';m.dataset.screen='post';m.innerHTML='<input id="draft" value="test"><button id="go">Yayınla</button>';showDevNotice();}""")
+  t.evaluate("""()=>{const m=document.getElementById('main');tab='post';m.dataset.screen='post';m.innerHTML='<input id="draft" value="test"><button id="go">Yayınla</button>';showAppSettingsNotice();}""")
   expect(t.locator('#go')).to_be_disabled()
   t.evaluate("""()=>{sample={announcement:'',fuel:null,maintenance:false};window.dispatchEvent(new Event('focus'))}""")
   expect(t.locator('#go')).to_be_enabled()

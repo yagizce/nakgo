@@ -2,6 +2,8 @@
   "version": "v0",
   "description": "Mevcut web istemcisinin (src/js/cloud.js) Supabase'e doğrudan kullandığı yüzey. Bu sözleşme bozulursa yayındaki eski istemciler bozulur. Değişiklik yalnız geriye uyumlu (yeni isteğe bağlı argüman, yeni alan) olabilir; kaldırma/yeniden adlandırma v1 ile ve eski istemciler emekliye ayrıldıktan sonra yapılır.",
   "rpc": {
+    "nakgo_app_settings": {"args": [], "returns": "jsonb", "roles": ["anon", "authenticated"]},
+    "nakgo_admin_tools": {"args": [["p_op", "text"], ["p_data", "jsonb"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_my_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_listing_set_active": {"args": [["p_id", "bigint"], ["p_active", "boolean"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_public_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone)", "roles": ["anon", "authenticated"]},
@@ -35,7 +37,7 @@
     "listing_favorites": {"select": ["listing_id"], "embeds": {"listing": "listings"}, "forbidden": {"insert": ["*"], "update": ["*"], "delete": ["*"]}},
     "route_alerts": {"select": ["id", "kind", "from_city", "to_city", "vehicle", "body", "active", "seen_at", "created_at"], "forbidden": {"insert": ["*"], "update": ["*"], "delete": ["*"]}}
   },
-  "anon": {"tables": "none", "rpc": ["nakgo_public_listings"]},
+  "anon": {"tables": "none", "rpc": ["nakgo_public_listings", "nakgo_app_settings"]},
   "internal_execute": {
     "nakgo_listing_items_valid(items jsonb)": {"roles": ["authenticated"], "why": "listings CHECK kısıtı ekleyen kullanıcının yetkisiyle çalışır"},
     "private.document_account_verified()": {"roles": ["authenticated"], "why": "eski taşıyıcı belge tablolarının RLS politikaları"},

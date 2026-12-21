@@ -91,7 +91,7 @@ function openLoad(id, shared = null) {
 function routeCosts(km) {
     const rows = [["Tahmini mesafe", km ? "≈ " + km + " km" : "Belirtilmedi"]];
     const cost = routeFuel(km);
-    if (cost) rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons) + " L/100 km · " + esc(calc.fuel) + " ₺/L"]);
+    if (cost) rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons) + " L/100 km · " + esc(listingFuelPrice()) + " ₺/L"]);
     return rows;
 }
 function openTruck(id, shared = null) {

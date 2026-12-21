@@ -217,6 +217,20 @@ column private.listing_reports.revision bigint not null default 0
 column private.listing_reports.status text not null default 'open'::text
 column private.listing_reports.subject text not null
 column private.listing_reports.updated_at timestamp with time zone not null default now()
+column private.panel_activity_limits.account uuid not null
+column private.panel_activity_limits.until_at timestamp with time zone not null
+column private.panel_activity_limits.version bigint not null
+column private.panel_log.actor uuid not null
+column private.panel_log.at timestamp with time zone not null default now()
+column private.panel_log.id bigint not null
+column private.panel_log.operation text not null
+column private.panel_log.reason text not null
+column private.panel_log.target text not null
+column private.panel_preferences.announcement text not null default ''::text
+column private.panel_preferences.fuel numeric(8,2)
+column private.panel_preferences.id boolean not null
+column private.panel_preferences.maintenance boolean not null default false
+column private.panel_preferences.version bigint not null default 0
 column private.retention_jobs.batches integer not null default 0
 column private.retention_jobs.counts jsonb not null default '{}'::jsonb
 column private.retention_jobs.error text
@@ -436,6 +450,11 @@ constraint private.listing_reports.listing_reports_reviewed_by_fkey FOREIGN KEY 
 constraint private.listing_reports.listing_reports_revision_check CHECK ((revision >= 0))
 constraint private.listing_reports.listing_reports_status_check CHECK ((status = ANY (ARRAY['open'::text, 'reviewing'::text, 'resolved'::text, 'rejected'::text])))
 constraint private.listing_reports.listing_reports_subject_check CHECK ((subject = ANY (ARRAY['listing'::text, 'account'::text])))
+constraint private.panel_activity_limits.panel_activity_limits_account_fkey FOREIGN KEY (account) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint private.panel_activity_limits.panel_activity_limits_pkey PRIMARY KEY (account)
+constraint private.panel_log.panel_log_pkey PRIMARY KEY (id)
+constraint private.panel_preferences.panel_preferences_id_check CHECK (id)
+constraint private.panel_preferences.panel_preferences_pkey PRIMARY KEY (id)
 constraint private.retention_jobs.retention_jobs_error_check CHECK ((char_length(error) <= 300))
 constraint private.retention_jobs.retention_jobs_pkey PRIMARY KEY (id)
 constraint private.retention_jobs.retention_jobs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'failed'::text, 'stopped'::text, 'skipped'::text, 'interrupted'::text])))
@@ -571,6 +590,9 @@ execute public.nakgo_admin_page(p_section text, p_offset integer, p_search text,
 execute public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) authenticated
 execute public.nakgo_admin_reports(p_status text, p_offset integer) authenticated
 execute public.nakgo_admin_role() authenticated
+execute public.nakgo_admin_tools(p_op text, p_data jsonb) authenticated
+execute public.nakgo_app_settings() anon
+execute public.nakgo_app_settings() authenticated
 execute public.nakgo_block_listing_owner(p_listing_id bigint) authenticated
 execute public.nakgo_delete_my_account() authenticated
 execute public.nakgo_legal_action(p_action text, p_data jsonb) authenticated
@@ -612,7 +634,7 @@ function api.route_alerts_seen_v1() returns jsonb definer vol=v cfg=search_path=
 function api.route_alerts_v1(p_cursor text) returns jsonb definer vol=v cfg=search_path="" body=d6835fe1cc52ba29490d2cbb23515062
 function api.status_v1() returns jsonb definer vol=v cfg=search_path="" body=2523637b93b591a6fd280ebebebe6833
 function private.account_deleted(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=71c686aff64786a7b3af1d6b37a7435b
-function private.account_suspended(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=6f81a36ee8d611cee6c5778b2e9f6497
+function private.account_suspended(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=ce7bd2901804023b2aaeb07efa2adf87
 function private.activity_write_guard() returns trigger definer vol=v cfg=search_path="" body=c0b96d4a2ae7d1efa24741e7e793ff1f
 function private.admin_cron_jobs() returns jsonb definer vol=s cfg=search_path="" body=b0477e44429cfb5d3f05cea98cc3b926
 function private.api_actor(p_write boolean) returns uuid invoker vol=v cfg=search_path="" body=f08a66e0a242c3c3a896ad449ff2f106
@@ -637,6 +659,7 @@ function private.contact_retention() returns jsonb definer vol=v cfg=search_path
 function private.document_account_verified() returns boolean definer vol=s cfg=search_path="" body=ddac92d92e14a35c8050a0531361d37d
 function private.document_object_access(p_path text, p_action text) returns boolean definer vol=v cfg=search_path="" body=3605adecbfeecee2758f1eba869326c1
 function private.erase_account(p_user uuid) returns void definer vol=v cfg=search_path="" body=172100ae116d3cbadc7356dd9a03589b
+function private.guard_listing_maintenance() returns trigger definer vol=v cfg=search_path="" body=faaa620e68e66f0d88f3d5eb8bee90d2
 function private.is_document_reviewer() returns boolean definer vol=s cfg=search_path="" body=e9554843a57c57274d77f3bcfbfc72eb
 function private.is_legal_admin() returns boolean definer vol=s cfg=search_path="" body=c05f783123513395a3d02ec661ae7fca
 function private.is_legal_owner() returns boolean definer vol=s cfg=search_path="" body=5d52e9007c2463d7ae7562d88ce8cdfc
@@ -698,6 +721,8 @@ function public.nakgo_admin_page(p_section text, p_offset integer, p_search text
 function public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="" body=e327af8b349aeaba0731b50d1f631047
 function public.nakgo_admin_reports(p_status text, p_offset integer) returns jsonb definer vol=s cfg=search_path="" body=f6c74b6d0b781f592fac02b71c8adb39
 function public.nakgo_admin_role() returns boolean definer vol=s cfg=search_path="" body=3484c96cb778dbff7bb4b0b2710f574e
+function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=f70a4a6685ce91e8284d0d3190102bdd
+function public.nakgo_app_settings() returns jsonb definer vol=s cfg=search_path="" body=557cd7021fb1f794267b4b161d426e6e
 function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=53dc2e5ff8db4cc65f1dfa4c66dc6a00
 function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search_path="" body=fc782511c235263fe82efc297e67effa
 function public.nakgo_legal_action(p_action text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=ca6ad5bf6824288dd3026f0e3ae493e2
@@ -763,6 +788,9 @@ index private.listing_reports_open_listing CREATE UNIQUE INDEX listing_reports_o
 index private.listing_reports_pkey CREATE UNIQUE INDEX listing_reports_pkey ON private.listing_reports USING btree (id)
 index private.listing_reports_reporter_recent CREATE INDEX listing_reports_reporter_recent ON private.listing_reports USING btree (reporter_id, created_at)
 index private.listing_reports_status CREATE INDEX listing_reports_status ON private.listing_reports USING btree (status, id)
+index private.panel_activity_limits_pkey CREATE UNIQUE INDEX panel_activity_limits_pkey ON private.panel_activity_limits USING btree (account)
+index private.panel_log_pkey CREATE UNIQUE INDEX panel_log_pkey ON private.panel_log USING btree (id)
+index private.panel_preferences_pkey CREATE UNIQUE INDEX panel_preferences_pkey ON private.panel_preferences USING btree (id)
 index private.retention_jobs_pkey CREATE UNIQUE INDEX retention_jobs_pkey ON private.retention_jobs USING btree (id)
 index private.retention_jobs_started CREATE INDEX retention_jobs_started ON private.retention_jobs USING btree (started_at)
 index private.retention_runs_at CREATE INDEX retention_runs_at ON private.retention_runs USING btree (ran_at)
@@ -842,6 +870,9 @@ table private.legal_records rls=true force=false
 table private.listing_moderation rls=true force=false
 table private.listing_owner_blocks rls=true force=false
 table private.listing_reports rls=true force=false
+table private.panel_activity_limits rls=true force=false
+table private.panel_log rls=true force=false
+table private.panel_preferences rls=true force=false
 table private.retention_jobs rls=true force=false
 table private.retention_runs rls=true force=false
 table private.security_events rls=true force=false
@@ -888,5 +919,6 @@ trigger CREATE TRIGGER moderation_storage BEFORE INSERT OR DELETE OR UPDATE ON s
 trigger CREATE TRIGGER nakgo_access_log AFTER INSERT ON auth.sessions FOR EACH ROW EXECUTE FUNCTION private.log_login()
 trigger CREATE TRIGGER security_events_immutable BEFORE DELETE OR UPDATE ON private.security_events FOR EACH ROW EXECUTE FUNCTION private.security_events_immutable()
 trigger CREATE TRIGGER security_events_no_truncate BEFORE TRUNCATE ON private.security_events FOR EACH STATEMENT EXECUTE FUNCTION private.security_events_immutable()
+trigger CREATE TRIGGER z_panel_maintenance BEFORE INSERT OR UPDATE ON public.listings FOR EACH ROW EXECUTE FUNCTION private.guard_listing_maintenance()
 view private.api_public_listings
 view private.api_visible_listings

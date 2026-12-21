@@ -37,13 +37,7 @@ once("function openAuth(kind='signin') {","function openAuth(kind='signin') { if
 once('</style>',`#account-google,#account-forgot,#account-register,#account-delete,#listing-owner-blocks,.auth-switch-copy,.auth-divider,.auth-methods,[data-auth-open="signup"],[data-auth-open="change"],[data-auth-open="profile"]{display:none!important}
 body::after{content:"DEV 193 · İlan durumu";position:fixed;right:3px;top:1px;z-index:99999;pointer-events:none;background:#153b41;color:#fff;font-size:10px;padding:1px 6px}
 </style>`);
-once('function routeFuel(km) {',fs.readFileSync(path.join(__dirname,'settings.js'),'utf8')+'\nfunction routeFuel(km) {');
-once('km > 0 && calc.fuel > 0','km > 0 && listingFuelPrice() > 0');
-once('cons:calc.cons, fuel:calc.fuel, toll:0','cons:calc.cons, fuel:listingFuelPrice(), toll:0');
-once('esc(calc.fuel) + " ₺/L"','esc(listingFuelPrice()) + " ₺/L"');
-once('client.auth.onAuthStateChange((event) => {','startDevSettings(client);client.auth.onAuthStateChange((event) => {');
-once('if(storageNotice && m.insertAdjacentHTML)', 'showDevNotice();if(storageNotice && m.insertAdjacentHTML)');
-assert.equal(html.split('publishButton.onclick = async () => {').length,3);html=html.replaceAll('publishButton.onclick = async () => {', "publishButton.onclick = async () => { if(devSettings.maintenance)return toast('Bakım sırasında ilan yayımlanamaz.');");
+html=html.replaceAll('publishButton.onclick = async () => {', "publishButton.onclick = async () => { if(devSettings.maintenance)return toast('Bakım sırasında ilan yayımlanamaz.');");
 once('function openCalc() {', 'function openCalc() { let customFuel=false;');
 once('value="${calc[k]}"', 'value="${k==="fuel"?listingFuelPrice():calc[k]}"');
 once('const value=fuelEstimate(calc);','const value=fuelEstimate({...calc,fuel:customFuel?calc.fuel:listingFuelPrice()});');

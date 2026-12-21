@@ -19,11 +19,12 @@ module.exports=once=>{
  body.querySelectorAll('[data-admin-action],[data-admin-do],[data-admin-open],#admin-confirm').forEach(e=>{e.inert=true;});
  const ticket=++request;`);
  once("function confirmReport(row,status){", "function confirmReport(row,status){if(section!=='reports'||!rows.includes(row))return;");
- once("const ticket=++request;\n        if(section==='live'){",`const ticket=++request;
+ once("if(section==='live'){\n            if(!live)",`
  if(!['overview','users','listings','archive','moderation','security','reports','health','stats','live'].includes(section)){
  frame('<section class="adm-card"><div class="adm-card-head"><h2>'+titles[section]+'</h2></div><p class="adm-empty">Bu bölümün verileri mevcut DEV sürümünde alınamıyor.</p></section>',true);return;
  }
- if(section==='live'){`);
+ if(section==='live'){
+            if(!live)`);
  once("const listSection=section==='overview'?",`{
  if(section==='stats'){
   const result=await nakgoAuth.adminPage('stats',0,'','',statsQuery());

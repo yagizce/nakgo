@@ -29,7 +29,7 @@ function previewFetch(input,init={}){
    const allowed=a&&typeof a==='object'&&!Array.isArray(a)&&(
     u.pathname.endsWith('/nakgo_admin_tools')&&n===2&&/^Bearer [^ ]+$/i.test(request.headers.get('authorization')||'')&&
      request.headers.get('content-type')?.split(';')[0]==='application/json'&&
-     ['overview','users','history','limit','listing','edit','privacy','resolve','metrics','settings','save'].includes(a.p_op)&&
+     ['overview','users','history','limit','listing','edit','privacy','resolve','metrics','settings','save','sources'].includes(a.p_op)&&
      a.p_data&&typeof a.p_data==='object'&&!Array.isArray(a.p_data)&&JSON.stringify(a.p_data).length<=3000&&
      (!['limit','edit','save','resolve'].includes(a.p_op)||typeof a.p_data.reason==='string'&&a.p_data.reason.trim().length>=3)||
     u.pathname.endsWith('/nakgo_admin_live')&&n===1&&['','load','truck'].includes(a.p_kind)||
