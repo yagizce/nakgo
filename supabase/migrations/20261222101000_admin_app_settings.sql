@@ -99,12 +99,12 @@ begin
  if u=auth.uid() or exists(select 1 from private.admin_members where user_id=u and active) or days is null or days not in ('0','1','7','30','permanent') then raise exception 'Protected' using errcode='42501';end if;
  perform pg_advisory_xact_lock(hashtextextended(dest,7290));
  select version into v from private.panel_activity_limits where account=u for update;
- if coalesce(v,0) is distinct from (p_data->>'version')::bigint or exists(select 1 from private.account_moderation where user_id=u and suspended) then raise exception 'Refresh' using errcode='40001';end if;
+ if coalesce(v,0) is distinct from (p_data->>'version')::bigint or exists(select 1 from private.account_moderation where user_id=u and suspended) then raise exception 'Refresh' using errcode='PT409';end if;
  insert into private.panel_activity_limits values(u,case when days='permanent' then 'infinity'::timestamptz else t+make_interval(hours=>24*days::int) end,coalesce(v,0)+1)
  on conflict(account) do update set until_at=excluded.until_at,version=excluded.version;
  p_op:='limit_'||days;
  elsif p_op='edit' then
- if not (p_data ?& array['from_city','to_city','vehicle','amount']) or editing.updated_at is null or editing.updated_at is distinct from (p_data->>'version')::timestamptz then raise exception 'Refresh' using errcode='40001';end if;
+ if not (p_data ?& array['from_city','to_city','vehicle','amount']) or editing.updated_at is null or editing.updated_at is distinct from (p_data->>'version')::timestamptz then raise exception 'Refresh' using errcode='PT409';end if;
  n:=nullif(p_data->>'amount','')::numeric;
  if n is null and editing.kind='truck' or n<=0 or n>999 or n<>round(n,2) then raise exception 'Invalid amount';end if;
  update public.listings set from_city=p_data->>'from_city',to_city=p_data->>'to_city',vehicle=p_data->>'vehicle',amount=n,
@@ -114,7 +114,7 @@ begin
  n:=nullif(p_data->>'fuel','')::numeric;
  if n<=0 or n>9999 or n<>round(n,2) or coalesce(length(p_data->>'announcement'),501)>500 or jsonb_typeof(p_data->'maintenance') is distinct from 'boolean' then raise exception 'Invalid settings';end if;
  update private.panel_preferences set announcement=btrim(p_data->>'announcement'),maintenance=(p_data->>'maintenance')::boolean,fuel=n,version=version+1 where version=(p_data->>'version')::bigint;
- if not found then raise exception 'Refresh' using errcode='40001';end if;
+ if not found then raise exception 'Refresh' using errcode='PT409';end if;
  else raise exception 'Unknown action' using errcode='22023';end if;
  insert into private.panel_log(actor,operation,target,reason) values(auth.uid(),p_op,dest,why);
  return jsonb_build_object('ok',true);

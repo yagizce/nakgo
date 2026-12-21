@@ -14,7 +14,7 @@ do $$declare u uuid:=current_setting('test.actor')::uuid; a text:=current_settin
 begin perform public.nakgo_admin_tools('save','{"version":0,"maintenance":true,"fuel":50,"announcement":"test","reason":"DEV"}'::jsonb || jsonb_build_object('version',current_setting('test.prefs_version')::bigint));raise exception 'user allowed';exception when insufficient_privilege then null;end;
 perform set_config('request.jwt.claim.sub',a,true);
 perform public.nakgo_admin_tools('save','{"version":0,"maintenance":true,"fuel":50.25,"announcement":"DEV test","reason":"DEV"}'::jsonb || jsonb_build_object('version',current_setting('test.prefs_version')::bigint));
-begin perform public.nakgo_admin_tools('save','{"version":0,"maintenance":false,"fuel":99,"announcement":"","reason":"DEV"}'::jsonb || jsonb_build_object('version',current_setting('test.prefs_version')::bigint));raise exception 'stale';exception when serialization_failure then null;end;
+begin perform public.nakgo_admin_tools('save','{"version":0,"maintenance":false,"fuel":99,"announcement":"","reason":"DEV"}'::jsonb || jsonb_build_object('version',current_setting('test.prefs_version')::bigint));raise exception 'stale';exception when sqlstate 'PT409' then null;end;
 perform set_config('request.jwt.claim.sub',u::text,true);
 if public.nakgo_app_settings() is distinct from '{"maintenance":true,"fuel":50.25,"announcement":"DEV test"}'::jsonb then raise exception 'member';end if;
 end$$;

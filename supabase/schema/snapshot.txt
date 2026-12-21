@@ -721,7 +721,7 @@ function public.nakgo_admin_page(p_section text, p_offset integer, p_search text
 function public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="" body=e327af8b349aeaba0731b50d1f631047
 function public.nakgo_admin_reports(p_status text, p_offset integer) returns jsonb definer vol=s cfg=search_path="" body=f6c74b6d0b781f592fac02b71c8adb39
 function public.nakgo_admin_role() returns boolean definer vol=s cfg=search_path="" body=3484c96cb778dbff7bb4b0b2710f574e
-function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=f70a4a6685ce91e8284d0d3190102bdd
+function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=28e64f4e95179a547eca05fd76baf912
 function public.nakgo_app_settings() returns jsonb definer vol=s cfg=search_path="" body=557cd7021fb1f794267b4b161d426e6e
 function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=53dc2e5ff8db4cc65f1dfa4c66dc6a00
 function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search_path="" body=fc782511c235263fe82efc297e67effa
