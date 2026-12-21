@@ -1,7 +1,7 @@
 # NakGo DEV 193
 
 İki Cloudflare önizlemesi aynı Git commit’inden derlenir. Kullanıcı
-uygulamasında tek yazma işlemi, hesaba ait ilanı kapatmaktır.
+uygulamasında yalnız hesaba ait ilanı kapatma ve yeniden yayınlama açıktır.
 Panel, doğrulanmış tek yöneticinin mevcut yetkilerini kullanır.
 
 - Depo kökünden: node ops/dev-193/app/build.cjs
@@ -19,6 +19,9 @@ bakım ve boş mazot ayarı gerekir.
 05 numaralı SQL, mevcut RLS politikalarını koruyarak doğrulanmış ilan
 sahibinin kendi manuel ilanını kapatmasını sağlar. Kabul testi
 `owner-close-test.sql` içinde çalışır ve geri alınır.
+Sonraki `20261222100000_owner_listing_lifecycle.sql` migration’ı
+deponun ortak migration dizinindedir. DEV’de doğrulamayı
+`owner-lifecycle-test.sql` ile yapın.
 
 Cloudflare hedefleri nakgo-193-dev ve nakgo-admin-193-dev.
 Önceki Worker sürümüne geri dönülebilir. Dağıtım için mevcut DEV

@@ -554,7 +554,12 @@ const nakgoAuth = (() => {
         const account=listingAccount();
         if(before!==null&&(!Number.isSafeInteger(before)||before<1))throw Error('Invalid cursor');
         if(apiVersion()!=='v0')return via(async()=>(own?await v1('my_listings_v1',{p_cursor:cursorOf(before)},account):await v1('listings_v1',{p_cursor:cursorOf(before)},account)).data.map(x=>v0Listing(x,account.id)),()=>listListings({own,before}));
-        let query=requireClient().from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
+        const client=requireClient();
+        if(own&&typeof client.rpc==='function'){
+            const result=await client.rpc('nakgo_my_listings',{p_before:before});
+            if(result.error?.code!=='PGRST202')return listingResult(result,account);
+        }
+        let query=client.from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
         if(own)query=query.eq('owner_id',account.id);
         else query=query.eq('status','active');
         if(before!==null) {
@@ -606,7 +611,14 @@ const nakgoAuth = (() => {
                 if(e?.apiKey==='conflict')try{e.current=v0Listing((await v1('listing_v1',{p_id:id},account)).data,account.id);}catch(ignored){}
                 throw e;
             }
-        },async()=>listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account));
+        },async()=>{
+            const client=requireClient();
+            if(Object.keys(values).length===1&&['active','closed'].includes(values.status)&&typeof client.rpc==='function'){
+                const result=await client.rpc('nakgo_listing_set_active',{p_id:id,p_active:values.status==='active'});
+                if(result.error?.code!=='PGRST202')return listingResult(result,account);
+            }
+            return listingResult(await client.from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account);
+        });
     }
     // İlan fotoğrafı: v1 listesi yalnız has_photo taşır; ayrıntı açılınca alınır. Boş metin = fotoğraf yok.
     async function listingPhoto(id) {
