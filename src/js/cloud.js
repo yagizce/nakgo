@@ -379,6 +379,7 @@ const nakgoAuth = (() => {
                 experimental:{appendPkceFlowIdToRedirects:true},
                 storageKey:'ng-auth-'+new URL(config.url).hostname.split('.')[0]
             }});
+            if(typeof startAppSettings==="function"&&typeof client.rpc==="function"&&typeof document.addEventListener==="function")startAppSettings(signal=>client.rpc('nakgo_app_settings',{}).abortSignal(signal));
             client.auth.onAuthStateChange((event) => {
                 if (event === 'SIGNED_OUT') {
                     resetApi(); revision++; state.user=null; state.profile=null; state.recovery=false; state.error=''; changed();
@@ -554,7 +555,12 @@ const nakgoAuth = (() => {
         const account=listingAccount();
         if(before!==null&&(!Number.isSafeInteger(before)||before<1))throw Error('Invalid cursor');
         if(apiVersion()!=='v0')return via(async()=>(own?await v1('my_listings_v1',{p_cursor:cursorOf(before)},account):await v1('listings_v1',{p_cursor:cursorOf(before)},account)).data.map(x=>v0Listing(x,account.id)),()=>listListings({own,before}));
-        let query=requireClient().from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
+        const client=requireClient();
+        if(own&&typeof client.rpc==='function'){
+            const result=await client.rpc('nakgo_my_listings',{p_before:before});
+            if(result.error?.code!=='PGRST202')return listingResult(result,account);
+        }
+        let query=client.from('listings').select(listingColumns).order('id',{ascending:false}).limit(50);
         if(own)query=query.eq('owner_id',account.id);
         else query=query.eq('status','active');
         if(before!==null) {
@@ -569,6 +575,7 @@ const nakgoAuth = (() => {
         const values={kind:input.kind,owner_label:String(state.profile.display_name||'NakGo kullanıcısı').trim().slice(0,60)};
         for(const key of listingFields)if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
         // owner_label sunucuda profilden konur; v1 göndermeyi kabul etmez.
+        if(values.kind==='load' && values.amount==null)delete values.amount;
         const {owner_label,...listing}=values,key=account.id+'\n'+JSON.stringify(listing);
         return via(async()=>{
             if(key!==createKey){createKey=key;createId=requestId();}
@@ -605,7 +612,14 @@ const nakgoAuth = (() => {
                 if(e?.apiKey==='conflict')try{e.current=v0Listing((await v1('listing_v1',{p_id:id},account)).data,account.id);}catch(ignored){}
                 throw e;
             }
-        },async()=>listingResult(await requireClient().from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account));
+        },async()=>{
+            const client=requireClient();
+            if(Object.keys(values).length===1&&['active','closed'].includes(values.status)&&typeof client.rpc==='function'){
+                const result=await client.rpc('nakgo_listing_set_active',{p_id:id,p_active:values.status==='active'});
+                if(result.error?.code!=='PGRST202')return listingResult(result,account);
+            }
+            return listingResult(await client.from('listings').update(values).eq('id',id).eq('owner_id',account.id).select(listingColumns).single(),account);
+        });
     }
     // İlan fotoğrafı: v1 listesi yalnız has_photo taşır; ayrıntı açılınca alınır. Boş metin = fotoğraf yok.
     async function listingPhoto(id) {
@@ -677,7 +691,9 @@ const nakgoAuth = (() => {
     }
     const messageResult=async(q,account)=>listingResult(await (typeof q.abortSignal==='function'&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?q.abortSignal(AbortSignal.timeout(15000)):q),account);
     async function adminRole(){const account=listingAccount();return messageResult(requireClient().rpc('nakgo_admin_role'),account);}
-    async function adminPage(section,offset=0,search='',filter='',query=null){const account=listingAccount(),args={p_section:section,p_offset:offset,p_search:search};if(filter)args.p_filter=filter;if(query&&typeof query==='object'&&Object.keys(query).length)args.p_query=query;return messageResult(requireClient().rpc('nakgo_admin_page',args),account);}
+    async function adminPage(section,offset=0,search='',filter='',query=null){
+        if(section==='tools')return messageResult(requireClient().rpc('nakgo_admin_tools',{p_op:query.p_op,p_data:query.p_data}),listingAccount());
+        const account=listingAccount(),args={p_section:section,p_offset:offset,p_search:search};if(filter)args.p_filter=filter;if(query&&typeof query==='object'&&Object.keys(query).length)args.p_query=query;return messageResult(requireClient().rpc('nakgo_admin_page',args),account);}
     async function adminLive(kind=''){const account=listingAccount();if(!['','load','truck'].includes(kind))throw Error('Invalid kind');return messageResult(requireClient().rpc('nakgo_admin_live',{p_kind:kind}),account);}
     // Hesap silme: sunucu kişisel bilgileri hemen siler; ardından bu cihazdaki oturum kapatılır.
     async function deleteMyAccount(){
@@ -735,6 +751,16 @@ const nakgoMarket = (() => {
             if(!locked() && (next||nextGuest)) demo={data:JSON.parse(JSON.stringify(stateData())),incoming,carriers,names,appr,events,allO,seen};
             const startup=!account&&!guestMode;
             empty(); account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
+            if(next || nextGuest) {
+                calc = {...defaultCalc};
+                try {
+                    const prefs = JSON.parse(localStorage.getItem('ng-route-fuel') || 'null');
+                    if (prefs && fuelEstimate({...calc,cons:prefs.cons,fuel:prefs.fuel})) {
+                        calc.cons = prefs.cons;
+                        calc.fuel = prefs.fuel;
+                    }
+                } catch {}
+            }
             if(!next && !nextGuest && demo) {
                 applyState(demo.data); ({incoming,carriers,names,appr,events,allO,seen}=demo); demo=null;
             }
@@ -749,7 +775,7 @@ const nakgoMarket = (() => {
     }
     function mapped(r) {
         return {id:r.kind==='truck'?'t'+r.id:r.id,remoteId:r.id,_remote:true,uid:r.owner_id,mine:r.owner_id===account,
-            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
+            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:r.amount == null ? null : Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
             owner:r.owner_label||'NakGo üyesi',who:r.owner_label||'NakGo üyesi',date:r.available_on||'',dateEnd:r.available_until||'',time:r.available_time||'',...(r.loading_text!=null?{dateText:r.loading_text}:{}),note:r.note||'',
             items:r.items||[],img:imgOk(r.image_data)?r.image_data:'',closed:r.status!=='active'||Date.parse(r.expires_at)<=Date.now(),shut:r.status!=='active',expiresAt:Date.parse(r.expires_at),archived:r.status==='archived',
             ts:Date.parse(r.created_at),rate:'Yeni',rev:Number.isSafeInteger(r.revision)?r.revision:null,hasPhoto:r.has_photo===true||imgOk(r.image_data)};

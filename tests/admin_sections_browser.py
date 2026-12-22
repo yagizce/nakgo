@@ -17,7 +17,7 @@ MOCK = """()=>{
  window.events=[{id:9,at:'2026-11-18T07:00:00Z',kind:'contact_limit_hour',user_id:'00000000-0000-4000-8000-000000000013',display_name:'Çok Arayan'}];
  nakgoMarket.active=()=>true;nakgoMarket.token=()=>'admin';
  nakgoAuth.adminPage=async(section,offset,search,filter,query)=>{window.calls.push({section,offset,filter,query});
-  if(section==='overview')return {users:7,listings:4,listings_today:2,listings_removed:1,accounts_suspended:1};
+  if(section==='overview')return {users:7,listings:4,listings_today:2,listings_removed:1,accounts_suspended:1,periods:{day:{listings:2,users:1,routes:[]}}};
   if(section==='health'){if(window.healthFail)throw Error('offline');return window.health;}
   if(section==='security')return filter?window.events.filter(e=>e.kind===filter):window.events;
   if(section==='users')return [];
@@ -47,22 +47,22 @@ def main():
         page.evaluate("document.body.classList.add('admin-host')")
         page.evaluate(MOCK)
 
-        # Menü: altı bölüm; arka ucu olmayan WhatsApp ve Yasal Kayıtlar yok.
+        # Menü: canlı panel menüsü; arka ucu olmayan WhatsApp ve Yasal Kayıtlar yok.
         nav = page.locator('.adm-nav')
-        for label in ['Genel Bakış', 'İlan Yönetimi', 'İlan Arşivi', 'Şikâyet Yönetimi', 'Güvenlik ve Denetim', 'Sistem Sağlığı', 'Limit ihlalleri', 'Yönetici işlemleri', 'Kullanıcılar']:
+        for label in ['Genel bakış', 'Canlı', 'İstatistikler', 'İlanlar', 'Arşiv ve saklama', 'Şikâyet Yönetimi', 'Sistem Sağlığı', 'Limit ihlalleri', 'Yönetici işlemleri', 'Kullanıcılar']:
             expect(nav).to_contain_text(label)
         assert 'WhatsApp' not in nav.inner_text() and 'Yasal' not in nav.inner_text()
 
         # Genel Bakış: uyarılar sunucu sayılarından; sayfa başlığı ve açıklama.
-        expect(page.locator('.adm-head h1')).to_have_text('Genel Bakış')
+        expect(page.locator('.adm-crumb b')).to_have_text('Genel bakış')
         attn = page.locator('.adm-attn-list')
         expect(attn).to_contain_text('3 açık, 1 incelenen şikâyet')
         expect(attn).to_contain_text('2 telefon görüntüleme sınırı ihlali')
         expect(attn).to_contain_text('26 saatten uzun')
         expect(attn).to_contain_text('Başarısız zamanlanmış görev')
         expect(attn).to_contain_text('1 hesap askıda')
-        assert page.locator('.adm-period').count() == 0, 'otomatik dönem özeti kaldırıldı'
-        assert page.locator('.adm-kpis').count() == 0, 'Genel Bakış üst kartları kaldırıldı'
+        expect(page.locator('.adm-period')).to_be_visible()
+        expect(page.locator('.adm-kpi')).to_have_count(4)
 
         # Sağlık bilgisi alınamazsa uyarılar "sorun yok" gibi görünmez.
         page.evaluate("window.healthFail=true")
@@ -75,7 +75,7 @@ def main():
         page.get_by_role('button', name='Şikâyetlere git').click()
         page.wait_for_timeout(200)
         assert page.evaluate("window.calls.filter(c=>c.section==='reports').at(-1).filter") == 'open'
-        expect(page.locator('.adm-head h1')).to_have_text('Şikâyet Yönetimi')
+        expect(page.locator('.adm-crumb b')).to_have_text('Şikâyet Yönetimi')
         page.locator('[data-admin-filter=""]').click()
         page.wait_for_timeout(200)
         page.locator('.adm-row', has_text='Şikâyet #5').first.click()
@@ -163,8 +163,8 @@ def main():
             page.locator('[data-admin-section="%s"]' % key).click()
             page.wait_for_timeout(250)
             assert not overflow(page), key + ' telefonda taşıyor'
-            expect(page.locator('.adm-head h1')).to_be_visible()
-        expect(page.locator('[data-admin-tab="live"]')).to_be_visible()
+            expect(page.locator('.adm-crumb b')).to_be_visible()
+        expect(page.locator('[data-admin-tab],.adm-tabs,.adm-head')).to_have_count(0)
 
         # Yetkisiz: veri ve işlem düğmesi yok.
         page.evaluate("nakgoAuth.adminPage=async()=>{throw Error('Denied')};openAdminPanel()")
