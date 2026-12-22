@@ -16,6 +16,16 @@ function previewFetch(input,init={}){
  const read=method==='GET'&&(/^\/rest\/v1\/(profiles|listings|listing_favorites|route_alerts)$/.test(u.pathname)||u.pathname==='/auth/v1/user');
  const sign=method==='POST'&&((u.pathname==='/auth/v1/token'&&['password','refresh_token'].includes(u.searchParams.get('grant_type')))||(u.pathname==='/auth/v1/logout'&&u.searchParams.get('scope')==='local'));
  const rpc=method==='POST'&&/^\/rest\/v1\/rpc\/(nakgo_public_listings|nakgo_app_settings|nakgo_admin_role)$/.test(u.pathname);
+ if(u.origin==='https://axkotffqrsddbrazhcwj.supabase.co'&&method==='POST'&&!u.search&&
+    ['/rest/v1/rpc/nakgo_privacy_request','/rest/v1/rpc/nakgo_privacy_requests'].includes(u.pathname)){
+  return request.clone().json().then(data=>{
+   const valid=data&&typeof data==='object'&&!Array.isArray(data)&&(
+    u.pathname.endsWith('/nakgo_privacy_requests') ? Object.keys(data).length===0 :
+    Object.keys(data).length===1&&['access','correction','deletion','objection'].includes(data.p_kind));
+   if(!valid||!/^Bearer [^ ]+$/i.test(request.headers.get('authorization')||''))throw Error('DEV privacy request refused');
+   return fetch(request,{redirect:'error'});
+  });
+ }
  if(u.origin==='https://axkotffqrsddbrazhcwj.supabase.co'&&method==='POST'&&
     ['/rest/v1/rpc/nakgo_listing_set_active','/rest/v1/rpc/nakgo_my_listings'].includes(u.pathname)&&!u.search){
   return request.clone().json().then(data=>{

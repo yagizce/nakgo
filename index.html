@@ -4275,7 +4275,13 @@ const nakgoAuth = (() => {
     }
     // Şu an bilinen API sürümü (sorgu sürüyorsa 'v0'): yalnız v1'e özgü form kontrolleri için.
     const currentApi=()=>apiPreference==='auto'&&apiMode==='v1'?'v1':'v0';
-    return {apiMode:currentApi,adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,sharedListing,listListings,listingContact,listingPhoto,listingBlocks,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen,reportListing,adminReports,adminReportSet};
+    async function privacyRequest(kind){
+        const account=listingAccount();
+        const db=requireClient();
+        if(kind===undefined)return messageResult(db.rpc('nakgo_privacy_requests',{}),account);
+        return messageResult(db.rpc('nakgo_privacy_request',{p_kind:kind}),account);
+    }
+    return {apiMode:currentApi,adminRole,adminModerate,adminPage,adminLive,deleteMyAccount,changePassword,init,booting:()=>booting,snapshot,message,configOK,signIn,signInGoogle,signUp,recover,password,signOut,saveProfile,saveProfileDetails,publicListings,sharedListing,listListings,listingContact,listingPhoto,listingBlocks,createListing,updateListing,listFavorites,setFavorite,listRouteAlerts,saveRouteAlert,setRouteAlert,removeRouteAlert,routeAlertsSeen,reportListing,adminReports,adminReportSet,privacyRequest};
 })();
 
 // Real listings are session-scoped; demo state never receives account records.
@@ -6714,6 +6720,50 @@ function profileInfoHTML() {
     </div>${phoneCard()}`;
 }
 
+function bindPrivacyRequests(main) {
+    const {user,profile,recovery}=nakgoAuth.snapshot();
+    if(!user||!profile||recovery)return;
+    const group=main.querySelector('.profile-group:last-child');
+    if(typeof group?.append!=='function')return;
+    const kinds=new Map([['access','Verilerime erişim'],['correction','Düzeltme'],['deletion','Silme talebi'],['objection','İtiraz']]);
+    const statuses=new Map([['open','Alındı'],['reviewing','İnceleniyor'],['completed','Sonuçlandı'],['rejected','Reddedildi']]);
+    const panel=document.createElement('details');
+    panel.className='profile-panel';
+    panel.innerHTML='<summary>Veri başvurularım</summary><form><label for="privacy-kind">Başvuru türü</label><select id="privacy-kind"></select><button class="chip" type="submit">Başvuru oluştur</button></form><p role="status"></p><ul></ul>';
+    group.append(panel);
+    const form=panel.querySelector('form'), select=form.querySelector('select'), button=form.querySelector('button');
+    const status=panel.querySelector('[role=status]'), list=panel.querySelector('ul');
+    for(const [key,label] of kinds)select.add(new Option(label,key));
+    const current=()=>panel.isConnected&&nakgoAuth.snapshot().user?.id===user.id;
+    let busy=false;
+    async function refresh(kind) {
+        if(busy||!current())return;
+        busy=true;
+        button.disabled=true;
+        status.textContent='Yükleniyor…';
+        let saved=false;
+        try {
+            if(kind){await nakgoAuth.privacyRequest(kind);saved=true;}
+            if(!current())return;
+            const records=await nakgoAuth.privacyRequest();
+            if(!current())return;
+            list.replaceChildren(...records.map(record=>{
+                const item=document.createElement('li');
+                item.textContent=`#${record.id} · ${kinds.get(record.kind)||'Başvuru'} · ${statuses.get(record.status)||'Durum bilinmiyor'}`;
+                return item;
+            }));
+            status.textContent=saved?'Başvuru kaydedildi.':records.length?'':'Henüz başvuru yok.';
+        } catch {
+            if(current())status.textContent=saved?'Başvuru kaydedildi. Liste yenilenemedi.':'İşlem doğrulanamadı. Tekrar deneyin.';
+        } finally {
+            busy=false;
+            if(current())button.disabled=false;
+        }
+    }
+    panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
+    form.addEventListener('submit',event=>{event.preventDefault();refresh(select.value);});
+}
+
 function renderProfile(main) {
     const own=[...mineL(),...mineT()].filter(item=>!item.closed&&!expired(item,typeof item.id==='string'?'truck':'load'));
     const profile=privateProfile(), name=profile ? profile.display_name||'Profilim' : myCar.displayName||myName||'Profilim', guest=nakgoMarket.guest();
@@ -6730,6 +6780,7 @@ function renderProfile(main) {
         </div>`;
     listBind();
     bindAuthCard();
+    bindPrivacyRequests(main);
     if(guest){$('#profile-signin').onclick=()=>nakgoMarket.requireAccount();}
     else $('#profile-save').onclick=async()=>{
         const button=$('#profile-save'); if(button.disabled)return;

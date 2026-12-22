@@ -43,6 +43,13 @@ try{
   await assert.rejects(previewFetch(close,{...request,body}),/refused/);
  await assert.rejects(previewFetch(close,{method:'POST',body:'{"p_id":123,"p_active":true}'}),/refused/);
  await assert.rejects(previewFetch(own,{...request,body:'{"p_before":null,"owner_id":"other"}'}),/refused/);
+ const privacy=project+'/rest/v1/rpc/nakgo_privacy_request';
+ assert(await previewFetch(privacy,{...request,body:'{"p_kind":"deletion"}'}));
+ assert(await previewFetch(privacy+'s',{...request,body:'{}'}));
+ await assert.rejects(previewFetch(privacy,{...request,body:'{"p_kind":"access","p_user":"other"}'}),/refused/);
+ await assert.rejects(previewFetch(privacy,{...request,body:'{"p_kind":"unknown"}'}),/refused/);
+ await assert.rejects(previewFetch(privacy+'s',{method:'POST',body:'{}'}),/refused/);
+ await assert.rejects(previewFetch(project+'/rest/v1/rpc/nakgo_privacy_resolve',{...request,body:'{}'}),/DEV read only/);
 }finally{global.fetch=old}
 console.log('Workers + DEV owner listing allowlist OK');
 

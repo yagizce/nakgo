@@ -26,3 +26,31 @@ deponun ortak migration dizinindedir. DEV’de doğrulamayı
 Cloudflare hedefleri nakgo-193-dev ve nakgo-admin-193-dev.
 Önceki Worker sürümüne geri dönülebilir. Dağıtım için mevcut DEV
 bağlantı değeri korunur. Anahtarlar ve derleme çıktıları Git’e alınmaz.
+
+### Veri kaynakları
+
+Kullanıcı önizlemesinde girişten sonra Profil → Veri başvurularım kendi
+başvurularını listeler ve dört başvuru türünü kabul eder. Yönetici paneli
+ayrı `privacy_cases` yetkisiyle kuyruğu işler. Silme talebi hesap silme
+işlemini tetiklemez. `source-acceptance-test.sql` iki sentetik kullanıcı
+ile izolasyonu, kararın kullanıcıya yansımasını ve WhatsApp kaynağının
+izinli otomatik yayınını DEV’de doğrular. İşlem geri alınır.
+
+Bu iki önizleme Meta webhook’u sunmaz. Meta test numarası ve `messages`
+aboneliği için ayrı DEV alım Worker’ı gerekir. İmzayı, hedef test hesabı ve
+numara kimliğini doğrulayın. Kuyruğa yazma ve işleme için yalnız DEV’de
+yetkili sunucu kimliği kullanın. Mevcut rıza/izin koşullarına göre,
+kaynakla eşleşen ve ilan süresini kapsayan kayıt olmadan yayın yapılmaz.
+Panelin kaynak bağlantısı bir WhatsApp grup üyeliği veya grup izni kanıtı
+değildir. Bağlantı öncesi grup kaynağına özel Meta uygunluğunu doğrulayın.
+
+Sürüm sırası: mevcut `owner_listing_lifecycle` ve `admin_app_settings`,
+ardından `20261222105603_privacy_data_source` ve
+`20261222105606_whatsapp_data_source`, en son istemci ve panel. Bu iki
+migration temiz ortak şemayı hedefler. Eski DEV kaynak tabloları bulunan
+ortama doğrudan yeniden uygulamayın. KVKK incelemesi için tek doğrulanmış
+yöneticiye `privacy_cases` yetkisi ayrıca ve açık onayla verilir. Araç
+otomatik rol atamaz ve silme talebini sonuçlandırarak hesap silmez.
+WhatsApp alımı varsayılan olarak kapalıdır. Meta kabulü, ham kaynakların
+saklama/karartma kuralı ve Cron onaylanana kadar açılmamalıdır.
+Aydınlatma metnindeki veri sorumlusu ve resmi başvuru kanalı kesinleşmeli.
