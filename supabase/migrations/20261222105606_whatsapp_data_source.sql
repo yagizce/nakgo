@@ -274,12 +274,24 @@ revoke all on function private.wa_normalize_phone(text),private.wa_safe_note(tex
  public.nakgo_wa_permission(text,text,text,timestamptz,boolean) from public,anon,authenticated;
 grant execute on function public.nakgo_wa_permission(text,text,text,timestamptz,boolean) to authenticated;
 do $$begin
+ if exists(select 1 from pg_roles where rolname='nakgo_wa_worker') then
+  if exists(select 1 from pg_roles where rolname='nakgo_wa_worker'
+      and (rolcanlogin or rolsuper or rolbypassrls or rolcreatedb or rolcreaterole or rolreplication or rolinherit))
+   or exists(select 1 from pg_auth_members where member='nakgo_wa_worker'::regrole) then
+   raise exception 'Unexpected WhatsApp worker role';
+  end if;
+ else
+  create role nakgo_wa_worker nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls noreplication;
+ end if;
+ grant usage on schema public to nakgo_wa_worker;
+ grant execute on function public.nakgo_wa_ingest(jsonb),public.nakgo_wa_claim(),public.nakgo_wa_finish(bigint,uuid,jsonb),
+  public.nakgo_wa_fail(bigint,uuid) to nakgo_wa_worker;
  if exists(select 1 from pg_roles where rolname='service_role') then
   revoke all on private.wa_intake_settings,private.wa_sources,private.wa_drafts,private.wa_publication_permissions,private.wa_publication_keys from service_role;
   revoke all on function private.wa_normalize_phone(text),private.wa_safe_note(text),private.wa_auto_publish(text),
    private.wa_listing_guard(),public.nakgo_wa_permission(text,text,text,timestamptz,boolean) from service_role;
-  grant execute on function public.nakgo_wa_ingest(jsonb),public.nakgo_wa_claim(),public.nakgo_wa_finish(bigint,uuid,jsonb),
-   public.nakgo_wa_fail(bigint,uuid) to service_role;
+  revoke all on function public.nakgo_wa_ingest(jsonb),public.nakgo_wa_claim(),public.nakgo_wa_finish(bigint,uuid,jsonb),
+   public.nakgo_wa_fail(bigint,uuid) from service_role;
  end if;
 end$$;
 commit;

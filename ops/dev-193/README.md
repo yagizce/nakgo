@@ -53,4 +53,7 @@ yöneticiye `privacy_cases` yetkisi ayrıca ve açık onayla verilir. Araç
 otomatik rol atamaz ve silme talebini sonuçlandırarak hesap silmez.
 WhatsApp alımı varsayılan olarak kapalıdır. Meta kabulü, ham kaynakların
 saklama/karartma kuralı ve Cron onaylanana kadar açılmamalıdır.
+Alım Worker’ı için yalnız dört kuyruk RPC’sine yetkili `nakgo_wa_worker`
+rolü hazırlanır. Migration bu rolü dış bağlantıya açmaz. Meta kabulünde
+Worker’ın dar yetkili kimlik bağlantısı ayrıca kurulmalı ve sınanmalı.
 Aydınlatma metnindeki veri sorumlusu ve resmi başvuru kanalı kesinleşmeli.

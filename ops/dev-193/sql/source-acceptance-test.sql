@@ -85,16 +85,18 @@ reset role;
 do $$
 declare
   msg text:='dev-source-test-'||gen_random_uuid()::text;
+  worker_role name;
   payload jsonb;
   test_source_id bigint;
   test_lease uuid:=gen_random_uuid();
   published bigint;
   fields constant jsonb:='{"kind":"load","from":{"city":"Ankara"},"destinations":[{"city":"Bursa"}],"vehicle":"Tır","body":"Tenteli","amount":17.35,"cargo":"DEV rollback fixture","timing":"Bugün","contactPhone":"+905000000099"}';
 begin
+  worker_role:=case when to_regclass('private.wa_intake_settings') is null then 'service_role' else 'nakgo_wa_worker' end;
   payload:=jsonb_build_array(jsonb_build_object('messageId',msg,'text','DEV rollback fixture',
     'fromPhone','+905000000001','timestamp',extract(epoch from now())));
   if to_regclass('private.wa_intake_settings') is not null then
-    set local role service_role;
+    execute format('set local role %I',worker_role);
     begin
       perform public.nakgo_wa_ingest(payload);
       raise exception 'Intake is enabled by default';
@@ -103,7 +105,7 @@ begin
     reset role;
     update private.wa_intake_settings set enabled=true where id;
   end if;
-  set local role service_role;
+  execute format('set local role %I',worker_role);
   if public.nakgo_wa_ingest(payload)<>1 or public.nakgo_wa_ingest(payload)<>0 then
     raise exception 'WhatsApp ingress was not idempotent';
   end if;
@@ -111,7 +113,7 @@ begin
   update private.wa_sources s set state='processing',attempts=1,lease=test_lease,
     lease_until=statement_timestamp()+interval '2 minutes'
     where s.message_id=msg returning s.id into strict test_source_id;
-  set local role service_role;
+  execute format('set local role %I',worker_role);
   perform public.nakgo_wa_finish(test_source_id,test_lease,jsonb_build_array(jsonb_build_object(
     'fields',fields,'issues','[]'::jsonb,'fingerprint',repeat('e',64),'confidence',1)));
   reset role;
