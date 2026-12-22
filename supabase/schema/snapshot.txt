@@ -291,6 +291,9 @@ column private.wa_publication_permissions.legal_basis text not null
 column private.wa_publication_permissions.message_id text not null
 column private.wa_publication_permissions.updated_at timestamp with time zone not null default now()
 column private.wa_publication_permissions.valid_until timestamp with time zone not null
+column private.wa_source_redaction_events.draft_count integer not null
+column private.wa_source_redaction_events.redacted_at timestamp with time zone not null default statement_timestamp()
+column private.wa_source_redaction_events.source_id bigint not null
 column private.wa_sources.attempts integer not null default 0
 column private.wa_sources.id bigint not null
 column private.wa_sources.lease uuid
@@ -538,6 +541,9 @@ constraint private.wa_publication_permissions.wa_publication_permissions_granted
 constraint private.wa_publication_permissions.wa_publication_permissions_legal_basis_check CHECK (((length(legal_basis) >= 10) AND (length(legal_basis) <= 1000)))
 constraint private.wa_publication_permissions.wa_publication_permissions_message_id_check CHECK (((length(message_id) >= 1) AND (length(message_id) <= 256)))
 constraint private.wa_publication_permissions.wa_publication_permissions_pkey PRIMARY KEY (message_id)
+constraint private.wa_source_redaction_events.wa_source_redaction_events_draft_count_check CHECK ((draft_count >= 0))
+constraint private.wa_source_redaction_events.wa_source_redaction_events_pkey PRIMARY KEY (source_id)
+constraint private.wa_source_redaction_events.wa_source_redaction_events_source_id_fkey FOREIGN KEY (source_id) REFERENCES private.wa_sources(id)
 constraint private.wa_sources.wa_sources_message_id_check CHECK (((length(message_id) >= 1) AND (length(message_id) <= 256)))
 constraint private.wa_sources.wa_sources_message_id_key UNIQUE (message_id)
 constraint private.wa_sources.wa_sources_original_text_check CHECK (((original_text IS NULL) OR ((length(original_text) >= 1) AND (length(original_text) <= 4096))))
@@ -803,6 +809,7 @@ function private.viewer_blocks_listing_owner(p_owner uuid) returns boolean defin
 function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=438f3ebf24416c939a0284391af140c2
 function private.wa_listing_guard() returns trigger definer vol=v cfg=search_path="" body=b917be6cfee53bc96ef56ac1579340e4
 function private.wa_normalize_phone(raw text) returns text invoker vol=i cfg=search_path="" body=79dd0628cbe1d452a24ecfdf3469d74f
+function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=aa612e898cd3f9e1a94b6c364e28a56b
 function private.wa_safe_note(raw text) returns text invoker vol=i cfg=search_path="" body=bfa468f9514ddaeb330b270b507016b4
 function public.nakgo_admin_live(p_kind text) returns jsonb definer vol=s cfg=search_path="" body=3e701ba4a3b8e7c04a8046116a4369a5
 function public.nakgo_admin_moderate(p_kind text, p_target text, p_action text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="";lock_timeout=5s body=7e3d50c4eb227d58ad1c6d8902301104
@@ -911,6 +918,7 @@ index private.wa_pending CREATE INDEX wa_pending ON private.wa_sources USING btr
 index private.wa_processing CREATE INDEX wa_processing ON private.wa_sources USING btree (lease_until, id) WHERE ((state = 'processing'::text) AND (attempts < 8))
 index private.wa_publication_keys_pkey CREATE UNIQUE INDEX wa_publication_keys_pkey ON private.wa_publication_keys USING btree (fingerprint)
 index private.wa_publication_permissions_pkey CREATE UNIQUE INDEX wa_publication_permissions_pkey ON private.wa_publication_permissions USING btree (message_id)
+index private.wa_source_redaction_events_pkey CREATE UNIQUE INDEX wa_source_redaction_events_pkey ON private.wa_source_redaction_events USING btree (source_id)
 index private.wa_sources_message_id_key CREATE UNIQUE INDEX wa_sources_message_id_key ON private.wa_sources USING btree (message_id)
 index private.wa_sources_pkey CREATE UNIQUE INDEX wa_sources_pkey ON private.wa_sources USING btree (id)
 index public.carrier_application_active_owner CREATE UNIQUE INDEX carrier_application_active_owner ON public.carrier_applications USING btree (owner_id) WHERE (status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text]))
@@ -998,6 +1006,7 @@ table private.wa_drafts rls=true force=false
 table private.wa_intake_settings rls=true force=false
 table private.wa_publication_keys rls=true force=false
 table private.wa_publication_permissions rls=true force=false
+table private.wa_source_redaction_events rls=true force=false
 table private.wa_sources rls=true force=false
 table public.carrier_applications rls=true force=false
 table public.carrier_document_audit rls=true force=false
