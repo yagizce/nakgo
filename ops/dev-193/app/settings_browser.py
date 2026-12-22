@@ -35,30 +35,9 @@ with sync_playwright() as p:
   assert not note.count() and t.locator('#draft').input_value()=='test'
   assert t.evaluate("routeFuel(100).includes('1.920') && calc.fuel===60")
   assert not errors,errors
-  t.evaluate("""()=>{
-    const m=document.getElementById('main');
-    m.innerHTML='<section class="profile-group"></section>';
-    nakgoAuth.snapshot=()=>({user:null,profile:null});
-    bindPrivacyRequests(m);
-  }""")
+  t.get_by_role('button',name='Profil',exact=True).click()
   assert not t.get_by_text('Veri başvurularım').count()
-  t.evaluate("""()=>{
-    window.actor='test-account';
-    nakgoAuth.snapshot=()=>({user:{id:actor},profile:{}});
-    const requests=[];
-    nakgoAuth.privacyRequest=async kind=>{
-      if(kind)requests.push({id:1,kind,status:'open'});
-      return requests;
-    };
-    bindPrivacyRequests(document.getElementById('main'));
-  }""")
-  t.get_by_text('Veri başvurularım').click()
-  privacy=t.locator('details').filter(has_text='Veri başvurularım')
-  expect(privacy.get_by_role('status')).to_have_text('Henüz başvuru yok.')
-  t.get_by_label('Başvuru türü').select_option('deletion')
-  t.get_by_role('button',name='Başvuru oluştur').click()
-  expect(privacy.get_by_role('status')).to_have_text('Başvuru kaydedildi.')
-  expect(t.get_by_text('#1 · Silme talebi · Alındı')).to_be_visible()
-  assert not errors,errors
+  t.get_by_text('Güvenlik ve destek',exact=True).click()
+  expect(t.get_by_role('link',name='Bize yaz')).to_have_attribute('href','mailto:destek@nakgolojistik.com')
   print(width,'OK')
  b.close()

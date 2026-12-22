@@ -9,7 +9,7 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ### PR #196 veri kaynakları
 
-[PR #196](https://github.com/yagizce/nakgo/pull/196) KVKK kullanıcı akışını ve
+[PR #196](https://github.com/yagizce/nakgo/pull/196) KVKK yönetici kuyruğunu ve
 WhatsApp veri kaynağını içerir. DEV’de sentetik başvuru izolasyonu, yönetici
 kararı, kaynak tekrarının engellenmesi ve izinli altı saatlik yayın sınandı.
 Migration sırası ve açılış koşulları [DEV çalışma notunda](../ops/dev-193/README.md).

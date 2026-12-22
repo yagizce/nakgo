@@ -29,8 +29,7 @@ bağlantı değeri korunur. Anahtarlar ve derleme çıktıları Git’e alınmaz
 
 ### Veri kaynakları
 
-Kullanıcı önizlemesinde girişten sonra Profil → Veri başvurularım kendi
-başvurularını listeler ve dört başvuru türünü kabul eder. Yönetici paneli
+Kullanıcı profili mevcut destek bağlantısını kullanır. Yönetici paneli
 ayrı `privacy_cases` yetkisiyle kuyruğu işler. Silme talebi hesap silme
 işlemini tetiklemez. `source-acceptance-test.sql` iki sentetik kullanıcı
 ile izolasyonu, kararın kullanıcıya yansımasını ve WhatsApp kaynağının
