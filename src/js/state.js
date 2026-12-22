@@ -40,7 +40,8 @@ let reports = [];
 let favs = [];
 let alerts = [];
 let blocked = [];
-let calc = { km: 450, cons: 32, fuel: 95, toll: 1200, other: 500, back: false };
+const defaultCalc = { km: 450, cons: 32, fuel: 95, toll: 1200, other: 500, back: false };
+let calc = {...defaultCalc};
 let role = "";
 
 // --- Filtre ve yakınımda ---

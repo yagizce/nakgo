@@ -38,7 +38,11 @@ const PENDING_MIGRATIONS=['20261117000000_legal_archive.sql','20261118000000_bac
   '20261118100000_listing_reports.sql','20261118110000_admin_panel_health.sql','20261118120000_admin_moderate_conflict.sql',
   '20261119000000_legal_hold_delete_guard.sql','20261119010000_retention_user_hold.sql','20261119030000_retention_reporting.sql',
   '20261119040000_legal_hold_flag_sync.sql','20261119050000_suspended_owner_flag.sql','20261126000000_listing_owner_blocks.sql',
-  '20261201000000_backup_guard_counts_pending.sql','20261201010000_backup_export_meta.sql'];
+  '20261201000000_backup_guard_counts_pending.sql','20261201010000_backup_export_meta.sql',
+  '20261219140000_guest_privacy.sql','20261219141000_optional_load_tonnage.sql',
+  '20261222100000_owner_listing_lifecycle.sql','20261222101000_admin_app_settings.sql',
+  '20261222105603_privacy_data_source.sql','20261222105606_whatsapp_data_source.sql',
+  '20261222132330_wa_source_redaction.sql'];
 const hasBin=b=>{try{execFileSync('which',[b],{stdio:'ignore'});return true;}catch{return false;}};
 const ageMissing=()=>{if(hasBin('age')&&hasBin('age-keygen'))return null;if(process.env.NAKGO_REQUIRE_AGE==='1')throw Error('age gerekli ama yok');return 'age kurulu değil';};
 /** Testin kendi benzersiz geçici klasörü. Kayıt altında tutulur: süreç beklenmedik biçimde biterse (yakalanmamış hata,

@@ -135,6 +135,8 @@ column private.daily_stats.loads integer not null default 0
 column private.daily_stats.trucks integer not null default 0
 column private.daily_stats.updated_at timestamp with time zone not null default now()
 column private.daily_stats.users integer not null default 0
+column private.data_access_grants.capability text not null
+column private.data_access_grants.user_id uuid not null
 column private.document_reviewers.active boolean not null default true
 column private.document_reviewers.granted_at timestamp with time zone not null default now()
 column private.document_reviewers.user_id uuid not null
@@ -217,6 +219,35 @@ column private.listing_reports.revision bigint not null default 0
 column private.listing_reports.status text not null default 'open'::text
 column private.listing_reports.subject text not null
 column private.listing_reports.updated_at timestamp with time zone not null default now()
+column private.panel_activity_limits.account uuid not null
+column private.panel_activity_limits.until_at timestamp with time zone not null
+column private.panel_activity_limits.version bigint not null
+column private.panel_log.actor uuid not null
+column private.panel_log.at timestamp with time zone not null default now()
+column private.panel_log.id bigint not null
+column private.panel_log.operation text not null
+column private.panel_log.reason text not null
+column private.panel_log.target text not null
+column private.panel_preferences.announcement text not null default ''::text
+column private.panel_preferences.fuel numeric(8,2)
+column private.panel_preferences.id boolean not null
+column private.panel_preferences.maintenance boolean not null default false
+column private.panel_preferences.version bigint not null default 0
+column private.privacy_case_events.actor uuid
+column private.privacy_case_events.at timestamp with time zone not null default statement_timestamp()
+column private.privacy_case_events.id bigint not null
+column private.privacy_case_events.request_id bigint not null
+column private.privacy_case_events.result_reference text not null
+column private.privacy_case_events.status text not null
+column private.privacy_requests.created_at timestamp with time zone not null default statement_timestamp()
+column private.privacy_requests.due_at timestamp with time zone not null default (statement_timestamp() + '30 days'::interval)
+column private.privacy_requests.id bigint not null
+column private.privacy_requests.kind text not null
+column private.privacy_requests.resolved_at timestamp with time zone
+column private.privacy_requests.result_reference text
+column private.privacy_requests.revision integer not null default 0
+column private.privacy_requests.status text not null default 'open'::text
+column private.privacy_requests.subject_id uuid
 column private.retention_jobs.batches integer not null default 0
 column private.retention_jobs.counts jsonb not null default '{}'::jsonb
 column private.retention_jobs.error text
@@ -239,6 +270,41 @@ column private.storage_cleanup.last_error text
 column private.storage_cleanup.object_path text not null
 column private.storage_cleanup.owner_id uuid
 column private.storage_cleanup.queued_at timestamp with time zone not null default now()
+column private.wa_drafts.confidence numeric not null
+column private.wa_drafts.created_at timestamp with time zone not null default now()
+column private.wa_drafts.fields jsonb not null
+column private.wa_drafts.fingerprint text not null
+column private.wa_drafts.id bigint not null
+column private.wa_drafts.issues jsonb not null
+column private.wa_drafts.listing_id bigint
+column private.wa_drafts.ordinal integer not null
+column private.wa_drafts.source_id bigint not null
+column private.wa_drafts.status text not null default 'draft'::text
+column private.wa_intake_settings.enabled boolean not null default false
+column private.wa_intake_settings.id boolean not null
+column private.wa_publication_keys.fingerprint text not null
+column private.wa_publication_keys.listing_id bigint not null
+column private.wa_publication_permissions.active boolean not null
+column private.wa_publication_permissions.contact_phone text not null
+column private.wa_publication_permissions.granted_by uuid not null
+column private.wa_publication_permissions.legal_basis text not null
+column private.wa_publication_permissions.message_id text not null
+column private.wa_publication_permissions.updated_at timestamp with time zone not null default now()
+column private.wa_publication_permissions.valid_until timestamp with time zone not null
+column private.wa_source_redaction_events.draft_count integer not null
+column private.wa_source_redaction_events.redacted_at timestamp with time zone not null default statement_timestamp()
+column private.wa_source_redaction_events.source_id bigint not null
+column private.wa_sources.attempts integer not null default 0
+column private.wa_sources.id bigint not null
+column private.wa_sources.lease uuid
+column private.wa_sources.lease_until timestamp with time zone
+column private.wa_sources.message_id text not null
+column private.wa_sources.next_attempt timestamp with time zone not null default now()
+column private.wa_sources.original_text text
+column private.wa_sources.received_at timestamp with time zone not null default now()
+column private.wa_sources.sender text
+column private.wa_sources.sent_at timestamp with time zone not null
+column private.wa_sources.state text not null default 'pending'::text
 column public.carrier_applications.created_at timestamp with time zone not null default now()
 column public.carrier_applications.id bigint not null
 column public.carrier_applications.license_class text not null
@@ -292,7 +358,7 @@ column public.listing_conversations.updated_at timestamp with time zone not null
 column public.listing_favorites.created_at timestamp with time zone not null default now()
 column public.listing_favorites.listing_id bigint not null
 column public.listing_favorites.user_id uuid not null
-column public.listings.amount numeric not null
+column public.listings.amount numeric
 column public.listings.available_on date
 column public.listings.available_time text not null default ''::text
 column public.listings.available_until date
@@ -385,6 +451,9 @@ constraint private.daily_stats.daily_stats_loads_check CHECK ((loads >= 0))
 constraint private.daily_stats.daily_stats_pkey PRIMARY KEY (day)
 constraint private.daily_stats.daily_stats_trucks_check CHECK ((trucks >= 0))
 constraint private.daily_stats.daily_stats_users_check CHECK ((users >= 0))
+constraint private.data_access_grants.data_access_grants_capability_check CHECK ((capability = ANY (ARRAY['listing_archive'::text, 'archive_contact'::text, 'privacy_cases'::text])))
+constraint private.data_access_grants.data_access_grants_pkey PRIMARY KEY (user_id, capability)
+constraint private.data_access_grants.data_access_grants_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 constraint private.document_reviewers.document_reviewers_pkey PRIMARY KEY (user_id)
 constraint private.document_reviewers.document_reviewers_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 constraint private.legal_access_log.legal_access_log_action_check CHECK ((action = ANY (ARRAY['list'::text, 'search'::text, 'view_record'::text, 'view_access'::text, 'view_policies'::text, 'view_destructions'::text, 'view_integrity'::text, 'export'::text, 'record_open'::text, 'hold_add'::text, 'hold_release'::text, 'record_close'::text, 'destroy'::text, 'grant_legal'::text, 'revoke_legal'::text, 'policy_approve'::text])))
@@ -436,6 +505,19 @@ constraint private.listing_reports.listing_reports_reviewed_by_fkey FOREIGN KEY 
 constraint private.listing_reports.listing_reports_revision_check CHECK ((revision >= 0))
 constraint private.listing_reports.listing_reports_status_check CHECK ((status = ANY (ARRAY['open'::text, 'reviewing'::text, 'resolved'::text, 'rejected'::text])))
 constraint private.listing_reports.listing_reports_subject_check CHECK ((subject = ANY (ARRAY['listing'::text, 'account'::text])))
+constraint private.panel_activity_limits.panel_activity_limits_account_fkey FOREIGN KEY (account) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint private.panel_activity_limits.panel_activity_limits_pkey PRIMARY KEY (account)
+constraint private.panel_log.panel_log_pkey PRIMARY KEY (id)
+constraint private.panel_preferences.panel_preferences_id_check CHECK (id)
+constraint private.panel_preferences.panel_preferences_pkey PRIMARY KEY (id)
+constraint private.privacy_case_events.privacy_case_events_actor_fkey FOREIGN KEY (actor) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint private.privacy_case_events.privacy_case_events_pkey PRIMARY KEY (id)
+constraint private.privacy_case_events.privacy_case_events_request_id_fkey FOREIGN KEY (request_id) REFERENCES private.privacy_requests(id)
+constraint private.privacy_requests.privacy_requests_check CHECK ((((status = ANY (ARRAY['open'::text, 'reviewing'::text])) AND (resolved_at IS NULL)) OR ((status = ANY (ARRAY['completed'::text, 'rejected'::text])) AND (resolved_at IS NOT NULL) AND ((COALESCE(length(result_reference), 0) >= 10) AND (COALESCE(length(result_reference), 0) <= 500)))))
+constraint private.privacy_requests.privacy_requests_kind_check CHECK ((kind = ANY (ARRAY['access'::text, 'correction'::text, 'deletion'::text, 'objection'::text])))
+constraint private.privacy_requests.privacy_requests_pkey PRIMARY KEY (id)
+constraint private.privacy_requests.privacy_requests_status_check CHECK ((status = ANY (ARRAY['open'::text, 'reviewing'::text, 'completed'::text, 'rejected'::text])))
+constraint private.privacy_requests.privacy_requests_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES auth.users(id) ON DELETE SET NULL
 constraint private.retention_jobs.retention_jobs_error_check CHECK ((char_length(error) <= 300))
 constraint private.retention_jobs.retention_jobs_pkey PRIMARY KEY (id)
 constraint private.retention_jobs.retention_jobs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'failed'::text, 'stopped'::text, 'skipped'::text, 'interrupted'::text])))
@@ -444,6 +526,29 @@ constraint private.security_events.security_events_kind_check CHECK ((kind = ANY
 constraint private.security_events.security_events_pkey PRIMARY KEY (id)
 constraint private.security_events.security_events_user_id_kind_hour_key UNIQUE (user_id, kind, hour)
 constraint private.storage_cleanup.storage_cleanup_pkey PRIMARY KEY (bucket_id, object_path)
+constraint private.wa_drafts.wa_drafts_confidence_check CHECK (((confidence >= (0)::numeric) AND (confidence <= (1)::numeric)))
+constraint private.wa_drafts.wa_drafts_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE SET NULL
+constraint private.wa_drafts.wa_drafts_pkey PRIMARY KEY (id)
+constraint private.wa_drafts.wa_drafts_source_id_fkey FOREIGN KEY (source_id) REFERENCES private.wa_sources(id)
+constraint private.wa_drafts.wa_drafts_source_id_ordinal_key UNIQUE (source_id, ordinal)
+constraint private.wa_drafts.wa_drafts_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'rejected'::text, 'withdrawn'::text, 'purged'::text])))
+constraint private.wa_intake_settings.wa_intake_settings_id_check CHECK (id)
+constraint private.wa_intake_settings.wa_intake_settings_pkey PRIMARY KEY (id)
+constraint private.wa_publication_keys.wa_publication_keys_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
+constraint private.wa_publication_keys.wa_publication_keys_pkey PRIMARY KEY (fingerprint)
+constraint private.wa_publication_permissions.wa_publication_permissions_contact_phone_check CHECK ((contact_phone ~ '^\+90[235][0-9]{9}$'::text))
+constraint private.wa_publication_permissions.wa_publication_permissions_granted_by_fkey FOREIGN KEY (granted_by) REFERENCES auth.users(id)
+constraint private.wa_publication_permissions.wa_publication_permissions_legal_basis_check CHECK (((length(legal_basis) >= 10) AND (length(legal_basis) <= 1000)))
+constraint private.wa_publication_permissions.wa_publication_permissions_message_id_check CHECK (((length(message_id) >= 1) AND (length(message_id) <= 256)))
+constraint private.wa_publication_permissions.wa_publication_permissions_pkey PRIMARY KEY (message_id)
+constraint private.wa_source_redaction_events.wa_source_redaction_events_draft_count_check CHECK ((draft_count >= 0))
+constraint private.wa_source_redaction_events.wa_source_redaction_events_pkey PRIMARY KEY (source_id)
+constraint private.wa_source_redaction_events.wa_source_redaction_events_source_id_fkey FOREIGN KEY (source_id) REFERENCES private.wa_sources(id)
+constraint private.wa_sources.wa_sources_message_id_check CHECK (((length(message_id) >= 1) AND (length(message_id) <= 256)))
+constraint private.wa_sources.wa_sources_message_id_key UNIQUE (message_id)
+constraint private.wa_sources.wa_sources_original_text_check CHECK (((original_text IS NULL) OR ((length(original_text) >= 1) AND (length(original_text) <= 4096))))
+constraint private.wa_sources.wa_sources_pkey PRIMARY KEY (id)
+constraint private.wa_sources.wa_sources_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'processing'::text, 'done'::text, 'failed'::text, 'purged'::text])))
 constraint public.carrier_applications.carrier_applications_id_check CHECK ((id <= '9007199254740991'::bigint))
 constraint public.carrier_applications.carrier_applications_license_class_check CHECK ((license_class = ANY (ARRAY['B'::text, 'C'::text, 'CE'::text, 'D'::text])))
 constraint public.carrier_applications.carrier_applications_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE
@@ -500,6 +605,7 @@ constraint public.listings.listings_revision_check CHECK ((revision >= 0))
 constraint public.listings.listings_status_check CHECK ((status = ANY (ARRAY['active'::text, 'closed'::text, 'archived'::text])))
 constraint public.listings.listings_to_city_check CHECK ((to_city = ANY (ARRAY['Adana'::text, 'Adıyaman'::text, 'Afyonkarahisar'::text, 'Ağrı'::text, 'Aksaray'::text, 'Amasya'::text, 'Ankara'::text, 'Antalya'::text, 'Ardahan'::text, 'Artvin'::text, 'Aydın'::text, 'Balıkesir'::text, 'Bartın'::text, 'Batman'::text, 'Bayburt'::text, 'Bilecik'::text, 'Bingöl'::text, 'Bitlis'::text, 'Bolu'::text, 'Burdur'::text, 'Bursa'::text, 'Çanakkale'::text, 'Çankırı'::text, 'Çorum'::text, 'Denizli'::text, 'Diyarbakır'::text, 'Düzce'::text, 'Edirne'::text, 'Elazığ'::text, 'Erzincan'::text, 'Erzurum'::text, 'Eskişehir'::text, 'Gaziantep'::text, 'Giresun'::text, 'Gümüşhane'::text, 'Hakkari'::text, 'Hatay'::text, 'Iğdır'::text, 'Isparta'::text, 'İstanbul'::text, 'İzmir'::text, 'Kahramanmaraş'::text, 'Karabük'::text, 'Karaman'::text, 'Kars'::text, 'Kastamonu'::text, 'Kayseri'::text, 'Kırıkkale'::text, 'Kırklareli'::text, 'Kırşehir'::text, 'Kilis'::text, 'Kocaeli'::text, 'Konya'::text, 'Kütahya'::text, 'Malatya'::text, 'Manisa'::text, 'Mardin'::text, 'Mersin'::text, 'Muğla'::text, 'Muş'::text, 'Nevşehir'::text, 'Niğde'::text, 'Ordu'::text, 'Osmaniye'::text, 'Rize'::text, 'Sakarya'::text, 'Samsun'::text, 'Siirt'::text, 'Sinop'::text, 'Sivas'::text, 'Şanlıurfa'::text, 'Şırnak'::text, 'Tekirdağ'::text, 'Tokat'::text, 'Trabzon'::text, 'Tunceli'::text, 'Uşak'::text, 'Van'::text, 'Yalova'::text, 'Yozgat'::text, 'Zonguldak'::text])))
 constraint public.listings.listings_to_district_check CHECK (((to_district IS NULL) OR ((char_length(to_district) >= 1) AND (char_length(to_district) <= 40))))
+constraint public.listings.listings_truck_capacity_required CHECK (((kind = 'load'::text) OR (amount IS NOT NULL)))
 constraint public.listings.listings_vehicle_check CHECK ((vehicle = ANY (ARRAY['Tır'::text, 'Kırkayak'::text, 'Kamyon'::text, 'Kamyonet'::text, 'Panelvan'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])))
 constraint public.profiles.profiles_about_check CHECK ((char_length(about) <= 200))
 constraint public.profiles.profiles_account_type_check CHECK ((account_type = ANY (ARRAY['carrier'::text, 'owner'::text])))
@@ -570,6 +676,9 @@ execute public.nakgo_admin_page(p_section text, p_offset integer, p_search text,
 execute public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) authenticated
 execute public.nakgo_admin_reports(p_status text, p_offset integer) authenticated
 execute public.nakgo_admin_role() authenticated
+execute public.nakgo_admin_tools(p_op text, p_data jsonb) authenticated
+execute public.nakgo_app_settings() anon
+execute public.nakgo_app_settings() authenticated
 execute public.nakgo_block_listing_owner(p_listing_id bigint) authenticated
 execute public.nakgo_delete_my_account() authenticated
 execute public.nakgo_legal_action(p_action text, p_data jsonb) authenticated
@@ -577,6 +686,12 @@ execute public.nakgo_legal_page(p_section text, p_offset integer, p_query jsonb)
 execute public.nakgo_list_listing_owner_blocks() authenticated
 execute public.nakgo_listing_contact(p_id bigint, p_channel text) authenticated
 execute public.nakgo_listing_items_valid(items jsonb) authenticated
+execute public.nakgo_listing_set_active(p_id bigint, p_active boolean) authenticated
+execute public.nakgo_my_listings(p_before bigint) authenticated
+execute public.nakgo_privacy_queue() authenticated
+execute public.nakgo_privacy_request(p_kind text) authenticated
+execute public.nakgo_privacy_requests() authenticated
+execute public.nakgo_privacy_resolve(p_id bigint, p_revision integer, p_status text, p_result text) authenticated
 execute public.nakgo_public_listings(p_before bigint) anon
 execute public.nakgo_public_listings(p_before bigint) authenticated
 execute public.nakgo_remove_route_alert(p_id bigint) authenticated
@@ -586,6 +701,7 @@ execute public.nakgo_save_route_alert(p_kind text, p_from text, p_to text, p_veh
 execute public.nakgo_set_favorite(p_listing_id bigint, p_saved boolean) authenticated
 execute public.nakgo_set_route_alert(p_id bigint, p_active boolean) authenticated
 execute public.nakgo_unblock_listing_owner(p_block_id uuid) authenticated
+execute public.nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean) authenticated
 function api.account_delete_v1() returns jsonb definer vol=v cfg=search_path="" body=b8927e40f6a5b545003fd4d4c003f55e
 function api.favorite_add_v1(p_listing_id bigint) returns jsonb definer vol=v cfg=search_path="" body=bace82fd02b5d463026d0a555e75b871
 function api.favorite_ids_v1(p_cursor text) returns jsonb definer vol=v cfg=search_path="" body=72e722fbbc040f26bb1aaf97e863624b
@@ -609,7 +725,7 @@ function api.route_alerts_seen_v1() returns jsonb definer vol=v cfg=search_path=
 function api.route_alerts_v1(p_cursor text) returns jsonb definer vol=v cfg=search_path="" body=d6835fe1cc52ba29490d2cbb23515062
 function api.status_v1() returns jsonb definer vol=v cfg=search_path="" body=2523637b93b591a6fd280ebebebe6833
 function private.account_deleted(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=71c686aff64786a7b3af1d6b37a7435b
-function private.account_suspended(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=6f81a36ee8d611cee6c5778b2e9f6497
+function private.account_suspended(p_user uuid) returns boolean definer vol=s cfg=search_path="" body=ce7bd2901804023b2aaeb07efa2adf87
 function private.activity_write_guard() returns trigger definer vol=v cfg=search_path="" body=c0b96d4a2ae7d1efa24741e7e793ff1f
 function private.admin_cron_jobs() returns jsonb definer vol=s cfg=search_path="" body=b0477e44429cfb5d3f05cea98cc3b926
 function private.api_actor(p_write boolean) returns uuid invoker vol=v cfg=search_path="" body=f08a66e0a242c3c3a896ad449ff2f106
@@ -617,7 +733,7 @@ function private.api_admin() returns uuid invoker vol=v cfg=search_path="" body=
 function private.api_begin(p_fn text, p_allow_disabled boolean) returns void invoker vol=v cfg=search_path="" body=d71fd85112d72557ee1ba2c7cd37c3ac
 function private.api_cursor(p_cursor text) returns bigint invoker vol=i cfg=search_path="" body=62dedb28478fc19af7c7e6cccc88321c
 function private.api_listing_fields() returns text[] invoker vol=i cfg= body=788bdcb4a87c5e94754c9c045a5d6ef8
-function private.api_listing_json(l listings, p_member boolean, p_actor uuid, p_detail boolean) returns jsonb invoker vol=s cfg= body=2688c932a2af2f8c1f586c43e9e82d96
+function private.api_listing_json(l listings, p_member boolean, p_actor uuid, p_detail boolean) returns jsonb invoker vol=s cfg= body=942635dcd42757df7f445e611d6c9461
 function private.api_ok(p_data jsonb) returns jsonb invoker vol=i cfg=search_path="" body=29fca8ebd7103d59922ed29229384aa6
 function private.api_page(p_items jsonb, p_next bigint) returns jsonb invoker vol=i cfg=search_path="" body=dc9acd4df67355dd1b34665d7fd902f9
 function private.api_profile_json(p profiles) returns jsonb invoker vol=s cfg= body=acf6db8b0def96a754da3ba4fa093f35
@@ -634,6 +750,7 @@ function private.contact_retention() returns jsonb definer vol=v cfg=search_path
 function private.document_account_verified() returns boolean definer vol=s cfg=search_path="" body=ddac92d92e14a35c8050a0531361d37d
 function private.document_object_access(p_path text, p_action text) returns boolean definer vol=v cfg=search_path="" body=3605adecbfeecee2758f1eba869326c1
 function private.erase_account(p_user uuid) returns void definer vol=v cfg=search_path="" body=172100ae116d3cbadc7356dd9a03589b
+function private.guard_listing_maintenance() returns trigger definer vol=v cfg=search_path="" body=faaa620e68e66f0d88f3d5eb8bee90d2
 function private.is_document_reviewer() returns boolean definer vol=s cfg=search_path="" body=e9554843a57c57274d77f3bcfbfc72eb
 function private.is_legal_admin() returns boolean definer vol=s cfg=search_path="" body=c05f783123513395a3d02ec661ae7fca
 function private.is_legal_owner() returns boolean definer vol=s cfg=search_path="" body=5d52e9007c2463d7ae7562d88ce8cdfc
@@ -674,6 +791,7 @@ function private.nakgo_backup_guard_counts() returns jsonb definer vol=s cfg=sea
 function private.nakgo_backup_migration_history() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=39be6c7b295aad050f8758c9978a161b
 function private.nakgo_backup_storage_buckets() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=1b6bc4003e21cf3240ef149f074d27e2
 function private.nakgo_backup_storage_objects() returns SETOF jsonb definer vol=s cfg=search_path=pg_catalog, pg_temp body=530e2c9e36b6c7a3c4740007094a53c1
+function private.owner_listing_v0(l listings) returns jsonb invoker vol=s cfg=search_path="" body=a981c48ef4146ac97c70e75946363782
 function private.queue_document_cleanup() returns trigger definer vol=v cfg=search_path="" body=6f37cf1717b4d03a40a20643ebc74051
 function private.record_daily_stats(p_day date) returns void definer vol=v cfg=search_path="" body=99870024791054f1392497f216da1865
 function private.report_create(p_actor uuid, p_listing_id bigint, p_subject text, p_reason text, p_note text) returns jsonb definer vol=v cfg=search_path="" body=91ce31a10eb7751cbf5254c80b99daaf
@@ -688,12 +806,19 @@ function private.route_alert_actor() returns uuid definer vol=v cfg=search_path=
 function private.security_events_immutable() returns trigger invoker vol=v cfg=search_path="" body=7a670d33106d0452910608dbdee48585
 function private.storage_activity_guard() returns trigger definer vol=v cfg=search_path="" body=5b01313fa3de9834b54927d935980fa2
 function private.viewer_blocks_listing_owner(p_owner uuid) returns boolean definer vol=s cfg=search_path="" body=d429a40f224649f29be0f7fe1f1ce5c1
+function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=438f3ebf24416c939a0284391af140c2
+function private.wa_listing_guard() returns trigger definer vol=v cfg=search_path="" body=b917be6cfee53bc96ef56ac1579340e4
+function private.wa_normalize_phone(raw text) returns text invoker vol=i cfg=search_path="" body=79dd0628cbe1d452a24ecfdf3469d74f
+function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=aa612e898cd3f9e1a94b6c364e28a56b
+function private.wa_safe_note(raw text) returns text invoker vol=i cfg=search_path="" body=bfa468f9514ddaeb330b270b507016b4
 function public.nakgo_admin_live(p_kind text) returns jsonb definer vol=s cfg=search_path="" body=3e701ba4a3b8e7c04a8046116a4369a5
 function public.nakgo_admin_moderate(p_kind text, p_target text, p_action text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="";lock_timeout=5s body=7e3d50c4eb227d58ad1c6d8902301104
 function public.nakgo_admin_page(p_section text, p_offset integer, p_search text, p_filter text, p_query jsonb) returns jsonb definer vol=s cfg=search_path="" body=2ad5891dd7a7aec09f5d60abf86ba4e8
 function public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="" body=e327af8b349aeaba0731b50d1f631047
 function public.nakgo_admin_reports(p_status text, p_offset integer) returns jsonb definer vol=s cfg=search_path="" body=f6c74b6d0b781f592fac02b71c8adb39
 function public.nakgo_admin_role() returns boolean definer vol=s cfg=search_path="" body=3484c96cb778dbff7bb4b0b2710f574e
+function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=28e64f4e95179a547eca05fd76baf912
+function public.nakgo_app_settings() returns jsonb definer vol=s cfg=search_path="" body=557cd7021fb1f794267b4b161d426e6e
 function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=53dc2e5ff8db4cc65f1dfa4c66dc6a00
 function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search_path="" body=fc782511c235263fe82efc297e67effa
 function public.nakgo_legal_action(p_action text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="";TimeZone=UTC body=ca6ad5bf6824288dd3026f0e3ae493e2
@@ -701,8 +826,14 @@ function public.nakgo_legal_page(p_section text, p_offset integer, p_query jsonb
 function public.nakgo_list_listing_owner_blocks() returns TABLE(id uuid, owner_label text) definer vol=v cfg=search_path="" body=0f0d8cd991f2e9181da148d099cebfb8
 function public.nakgo_listing_contact(p_id bigint, p_channel text) returns text definer vol=v cfg=search_path="" body=6a3a8d71e76f4ef8ab79be73cbcd5d88
 function public.nakgo_listing_items_valid(items jsonb) returns boolean invoker vol=i cfg=search_path="" body=7e921d4beda13a6780a0f057f3a61e2d
+function public.nakgo_listing_set_active(p_id bigint, p_active boolean) returns jsonb definer vol=v cfg=search_path="" body=7a89dfba4264c8077aca5875c43e84cd
 function public.nakgo_listing_write_guard() returns trigger invoker vol=v cfg=search_path="" body=830e1160dbfa7adf2720b01c9d59ba49
-function public.nakgo_public_listings(p_before bigint) returns TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone) definer vol=s cfg=search_path="" body=b63308bd3b8ddd87c8503892a10f5042
+function public.nakgo_my_listings(p_before bigint) returns jsonb definer vol=s cfg=search_path="" body=655c7c184feea9962d617480d853bfc1
+function public.nakgo_privacy_queue() returns jsonb definer vol=s cfg=search_path="" body=56d0416f8206631b1142d7867fb2a8e2
+function public.nakgo_privacy_request(p_kind text) returns jsonb definer vol=v cfg=search_path="" body=89c3486cbf7bd296a64251287e33308a
+function public.nakgo_privacy_requests() returns jsonb definer vol=s cfg=search_path="" body=b40746fc1d3ef3ec0af4ba19da0ce36a
+function public.nakgo_privacy_resolve(p_id bigint, p_revision integer, p_status text, p_result text) returns jsonb definer vol=v cfg=search_path="" body=4ea33fddeb434eae9fb9c4bdbb1f2d99
+function public.nakgo_public_listings(p_before bigint) returns TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone) definer vol=s cfg=search_path="" body=16616bb8cabdac2749b10bd98afa7757
 function public.nakgo_remove_route_alert(p_id bigint) returns jsonb definer vol=v cfg=search_path="" body=c33c8a13f59073ff154e0135931657de
 function public.nakgo_report_listing(p_listing_id bigint, p_subject text, p_reason text, p_note text) returns jsonb definer vol=v cfg=search_path="" body=78cf33e7394d74c54981e1aba8e0bd0e
 function public.nakgo_route_alerts_seen() returns integer definer vol=v cfg=search_path="" body=cdb9883e4922eb91cfef8a25e279a2fa
@@ -712,6 +843,11 @@ function public.nakgo_set_route_alert(p_id bigint, p_active boolean) returns rou
 function public.nakgo_storage_cleanup_pending(p_limit integer) returns TABLE(bucket_id text, object_path text) definer vol=s cfg=search_path="" body=82b9a5c6017bea0be8cb732bc99177f3
 function public.nakgo_storage_cleanup_result(p_bucket text, p_path text, p_ok boolean, p_error text) returns void definer vol=v cfg=search_path="" body=c46750b96d95c66a198d5f15d0a373a6
 function public.nakgo_unblock_listing_owner(p_block_id uuid) returns void definer vol=v cfg=search_path="" body=dd4fc627a197c89c4667e9df86f454e6
+function public.nakgo_wa_claim() returns jsonb definer vol=v cfg=search_path="" body=8382c4447df9315bc8d62c3c0b2416ff
+function public.nakgo_wa_fail(p_id bigint, p_lease uuid) returns void definer vol=v cfg=search_path="" body=733733c1fded670285c6dd3118dae011
+function public.nakgo_wa_finish(p_id bigint, p_lease uuid, p_drafts jsonb) returns void definer vol=v cfg=search_path="" body=5b10a2f54060fe22886b6ae436af080f
+function public.nakgo_wa_ingest(p_messages jsonb) returns integer definer vol=v cfg=search_path="" body=330bb3867d3e9fd9110e110f3e0a4a9e
+function public.nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean) returns integer definer vol=v cfg=search_path="" body=c78b5fe29f7312a30617dcc0e737da5a
 grant public.listing_favorites authenticated SELECT
 grant public.profiles authenticated SELECT
 grant public.route_alerts authenticated SELECT
@@ -733,6 +869,7 @@ index private.contact_views_pkey CREATE UNIQUE INDEX contact_views_pkey ON priva
 index private.contact_views_time CREATE INDEX contact_views_time ON private.contact_views USING btree (viewed_at)
 index private.contact_views_user_time CREATE INDEX contact_views_user_time ON private.contact_views USING btree (user_id, viewed_at)
 index private.daily_stats_pkey CREATE UNIQUE INDEX daily_stats_pkey ON private.daily_stats USING btree (day)
+index private.data_access_grants_pkey CREATE UNIQUE INDEX data_access_grants_pkey ON private.data_access_grants USING btree (user_id, capability)
 index private.document_reviewers_pkey CREATE UNIQUE INDEX document_reviewers_pkey ON private.document_reviewers USING btree (user_id)
 index private.legal_access_log_at CREATE INDEX legal_access_log_at ON private.legal_access_log USING btree (at)
 index private.legal_access_log_pkey CREATE UNIQUE INDEX legal_access_log_pkey ON private.legal_access_log USING btree (id)
@@ -757,6 +894,13 @@ index private.listing_reports_open_listing CREATE UNIQUE INDEX listing_reports_o
 index private.listing_reports_pkey CREATE UNIQUE INDEX listing_reports_pkey ON private.listing_reports USING btree (id)
 index private.listing_reports_reporter_recent CREATE INDEX listing_reports_reporter_recent ON private.listing_reports USING btree (reporter_id, created_at)
 index private.listing_reports_status CREATE INDEX listing_reports_status ON private.listing_reports USING btree (status, id)
+index private.panel_activity_limits_pkey CREATE UNIQUE INDEX panel_activity_limits_pkey ON private.panel_activity_limits USING btree (account)
+index private.panel_log_pkey CREATE UNIQUE INDEX panel_log_pkey ON private.panel_log USING btree (id)
+index private.panel_preferences_pkey CREATE UNIQUE INDEX panel_preferences_pkey ON private.panel_preferences USING btree (id)
+index private.privacy_case_events_pkey CREATE UNIQUE INDEX privacy_case_events_pkey ON private.privacy_case_events USING btree (id)
+index private.privacy_one_open_request CREATE UNIQUE INDEX privacy_one_open_request ON private.privacy_requests USING btree (subject_id, kind) WHERE (status = ANY (ARRAY['open'::text, 'reviewing'::text]))
+index private.privacy_requests_pkey CREATE UNIQUE INDEX privacy_requests_pkey ON private.privacy_requests USING btree (id)
+index private.privacy_subject_requests CREATE INDEX privacy_subject_requests ON private.privacy_requests USING btree (subject_id, id DESC)
 index private.retention_jobs_pkey CREATE UNIQUE INDEX retention_jobs_pkey ON private.retention_jobs USING btree (id)
 index private.retention_jobs_started CREATE INDEX retention_jobs_started ON private.retention_jobs USING btree (started_at)
 index private.retention_runs_at CREATE INDEX retention_runs_at ON private.retention_runs USING btree (ran_at)
@@ -765,6 +909,18 @@ index private.security_events_at CREATE INDEX security_events_at ON private.secu
 index private.security_events_pkey CREATE UNIQUE INDEX security_events_pkey ON private.security_events USING btree (id)
 index private.security_events_user_id_kind_hour_key CREATE UNIQUE INDEX security_events_user_id_kind_hour_key ON private.security_events USING btree (user_id, kind, hour)
 index private.storage_cleanup_pkey CREATE UNIQUE INDEX storage_cleanup_pkey ON private.storage_cleanup USING btree (bucket_id, object_path)
+index private.wa_draft_fingerprint CREATE INDEX wa_draft_fingerprint ON private.wa_drafts USING btree (fingerprint)
+index private.wa_drafts_pkey CREATE UNIQUE INDEX wa_drafts_pkey ON private.wa_drafts USING btree (id)
+index private.wa_drafts_source_id_ordinal_key CREATE UNIQUE INDEX wa_drafts_source_id_ordinal_key ON private.wa_drafts USING btree (source_id, ordinal)
+index private.wa_intake_settings_pkey CREATE UNIQUE INDEX wa_intake_settings_pkey ON private.wa_intake_settings USING btree (id)
+index private.wa_listing_source CREATE UNIQUE INDEX wa_listing_source ON private.wa_drafts USING btree (listing_id) WHERE (listing_id IS NOT NULL)
+index private.wa_pending CREATE INDEX wa_pending ON private.wa_sources USING btree (next_attempt, id) WHERE ((state = 'pending'::text) AND (attempts < 8))
+index private.wa_processing CREATE INDEX wa_processing ON private.wa_sources USING btree (lease_until, id) WHERE ((state = 'processing'::text) AND (attempts < 8))
+index private.wa_publication_keys_pkey CREATE UNIQUE INDEX wa_publication_keys_pkey ON private.wa_publication_keys USING btree (fingerprint)
+index private.wa_publication_permissions_pkey CREATE UNIQUE INDEX wa_publication_permissions_pkey ON private.wa_publication_permissions USING btree (message_id)
+index private.wa_source_redaction_events_pkey CREATE UNIQUE INDEX wa_source_redaction_events_pkey ON private.wa_source_redaction_events USING btree (source_id)
+index private.wa_sources_message_id_key CREATE UNIQUE INDEX wa_sources_message_id_key ON private.wa_sources USING btree (message_id)
+index private.wa_sources_pkey CREATE UNIQUE INDEX wa_sources_pkey ON private.wa_sources USING btree (id)
 index public.carrier_application_active_owner CREATE UNIQUE INDEX carrier_application_active_owner ON public.carrier_applications USING btree (owner_id) WHERE (status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text]))
 index public.carrier_application_queue CREATE INDEX carrier_application_queue ON public.carrier_applications USING btree (status, id DESC)
 index public.carrier_applications_pkey CREATE UNIQUE INDEX carrier_applications_pkey ON public.carrier_applications USING btree (id)
@@ -827,6 +983,7 @@ table private.api_usage rls=true force=false
 table private.contact_clicks rls=true force=false
 table private.contact_views rls=true force=false
 table private.daily_stats rls=true force=false
+table private.data_access_grants rls=true force=false
 table private.document_reviewers rls=true force=false
 table private.legal_access_log rls=true force=false
 table private.legal_destructions rls=true force=false
@@ -836,10 +993,21 @@ table private.legal_records rls=true force=false
 table private.listing_moderation rls=true force=false
 table private.listing_owner_blocks rls=true force=false
 table private.listing_reports rls=true force=false
+table private.panel_activity_limits rls=true force=false
+table private.panel_log rls=true force=false
+table private.panel_preferences rls=true force=false
+table private.privacy_case_events rls=true force=false
+table private.privacy_requests rls=true force=false
 table private.retention_jobs rls=true force=false
 table private.retention_runs rls=true force=false
 table private.security_events rls=true force=false
 table private.storage_cleanup rls=true force=false
+table private.wa_drafts rls=true force=false
+table private.wa_intake_settings rls=true force=false
+table private.wa_publication_keys rls=true force=false
+table private.wa_publication_permissions rls=true force=false
+table private.wa_source_redaction_events rls=true force=false
+table private.wa_sources rls=true force=false
 table public.carrier_applications rls=true force=false
 table public.carrier_document_audit rls=true force=false
 table public.carrier_document_files rls=true force=false
@@ -882,5 +1050,7 @@ trigger CREATE TRIGGER moderation_storage BEFORE INSERT OR DELETE OR UPDATE ON s
 trigger CREATE TRIGGER nakgo_access_log AFTER INSERT ON auth.sessions FOR EACH ROW EXECUTE FUNCTION private.log_login()
 trigger CREATE TRIGGER security_events_immutable BEFORE DELETE OR UPDATE ON private.security_events FOR EACH ROW EXECUTE FUNCTION private.security_events_immutable()
 trigger CREATE TRIGGER security_events_no_truncate BEFORE TRUNCATE ON private.security_events FOR EACH STATEMENT EXECUTE FUNCTION private.security_events_immutable()
+trigger CREATE TRIGGER wa_listing_review BEFORE UPDATE ON public.listings FOR EACH ROW EXECUTE FUNCTION private.wa_listing_guard()
+trigger CREATE TRIGGER z_panel_maintenance BEFORE INSERT OR UPDATE ON public.listings FOR EACH ROW EXECUTE FUNCTION private.guard_listing_maintenance()
 view private.api_public_listings
 view private.api_visible_listings

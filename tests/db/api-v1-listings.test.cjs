@@ -241,7 +241,7 @@ test('API v1 ilan okuma uçları',async t=>{
           if(!visible0){assert.equal(r.error&&r.error.key,'not_found',id+' '+JSON.stringify(who));seenNotFound++;continue;}
           assert.ok(!r.error,id+' '+JSON.stringify(r.error));
           const member=!!who.user;
-          assert.deepEqual(norm(r.rows[0].r.data),norm(expectedItem(member?v0.rows[0]:row,{member,actor:who.user,detail:member,photo:member?null:photoOf.get(id)})));
+          assert.deepEqual(norm(r.rows[0].r.data),norm(expectedItem(member?v0.rows[0]:{...row,from_district:null,to_district:null,cargo:row.kind==='load'?'Yük':'',items:[]}, {member,actor:who.user,detail:member,photo:member?null:photoOf.get(id)})));
           if(member&&row.owner_id===who.user&&!(r.rows[0].r.data.status==='active'&&new Date(row.expires_at)>new Date()))seenOwnHidden++;
         }
       }

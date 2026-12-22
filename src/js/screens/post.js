@@ -8,7 +8,7 @@ function postValues() {
     return {
         from: $("#f").value, to: $("#t").value, fromD: ($("#fd")||{}).value||"", toD: ($("#td")||{}).value||"", veh: $("#v").value,
         body: $(truck ? "#bd" : "#b").value, ...(truck ? parsePostDate($('#d').value) : {date:'',time:'',dateText:$('#d').value.trim()}), note: $("#n").value.trim().slice(0,1000),
-        ...(truck ? {cap: +$("#w").value} : {ton: +$("#w").value, cargo: $("#c").value.trim().slice(0,120)}),
+        ...(truck ? {cap: +$("#w").value} : {ton: $("#w").validity?.badInput ? NaN : $("#w").value === "" ? null : +$("#w").value, cargo: $("#c").value.trim().slice(0,120)}),
         ...($("#post-phone") ? {phone: $("#post-phone").value, contactConsent: true} : {})
     };
 }
@@ -51,6 +51,7 @@ function renderPost(m) {
             bindDistricts();
             const publishButton = $("#go");
             publishButton.onclick = async () => {
+                if(appSettings.maintenance)return toast("Bakım sırasında ilan yayımlanamaz.");
                 if (tab !== "post" || $("#go") !== publishButton) return;
                 if(publishButton.disabled)return;
                 if(nakgoMarket.active()) {
@@ -73,7 +74,7 @@ function renderPost(m) {
         m.innerHTML = PS + `<label>Nereden</label><select id="f">${opt2(cities, "İstanbul")}</select>${districtField("fd")}
     <label>Nereye</label><select id="t">${opt2(cities, "Ankara")}</select>${districtField("td")}
     <label>Yük cinsi</label><input id="c" maxlength="120" placeholder="Örn. Paletli gıda">
-    <div class="row"><div><label>Ağırlık (ton)</label><input id="w" type="number" min="0" step="any" inputmode="decimal" value="10"></div>
+    <div class="row"><div><label for="w">Tonaj (isteğe bağlı)</label><input id="w" type="number" min="0" step="any" inputmode="decimal" placeholder="Ton"></div>
     <div><label>Araç tipi</label><select id="v">${opt(vehicles)}</select></div></div>
     <div class="row"><div><label>Kasa tipi</label><select id="b">${opt(bodies)}</select></div>
     </div>
@@ -87,6 +88,7 @@ function renderPost(m) {
         $("#d-today").onclick = () => { const d = $("#d"); d.value = "Bugün"; capturePostDraft(); d.focus(); };
         const publishButton = $("#go");
         publishButton.onclick = async () => {
+                if(appSettings.maintenance)return toast("Bakım sırasında ilan yayımlanamaz.");
             if (tab !== "post" || $("#go") !== publishButton) return;
             const l = { ...postValues(), id: Date.now(), note: $("#n").value.trim().slice(0,1000), owner: myCar.displayName || myName || "Ben" };
             if (myCar.phone)
