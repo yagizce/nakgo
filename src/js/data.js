@@ -100,10 +100,11 @@ function fuelEstimate(values) {
     return [distance,litres,fuel,extras,total].every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER) ? {distance,litres,fuel,extras,total} : null;
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
+// Varsayılan litre fiyatıyla tutar gösterilmez; yalnız kullanıcı kendi fiyatını girdiyse (calc.own).
 function routeFuel(km) {
-    if (!(km > 0 && calc.fuel > 0 && calc.cons > 0)) return "";
+    if (!(calc.own && km > 0 && calc.fuel > 0 && calc.cons > 0)) return "";
     const value = fuelEstimate({km, cons:calc.cons, fuel:calc.fuel, toll:0, other:0, back:false});
-    return value ? "≈ " + fmt(Math.round(value.fuel)) : "";
+    return value ? "≈ " + Math.round(value.litres).toLocaleString("tr-TR") + " L · " + fmt(Math.round(value.fuel)) : "";
 }
 const tonSuffix = ton => ton == null ? "" : " · " + ton + " ton";
 const imageDataOK = (u, max=250000) => typeof u === "string" && u.length < max && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u);

@@ -100,7 +100,7 @@ const loadsToday = x => {
 const TODAY_BADGE = `<span class="tag today">${CLOCK_ICON}Bugün yükleniyor</span>`;
 function cardDistance(x) {
     const km = listingDistance(x), cost = routeFuel(km);
-    return km ? km + " km" + (cost ? " · Mazot " + cost : "") : "";
+    return km ? km + " km" + (cost ? " · " + cost : "") : "";
 }
 const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span class="tag ft">${label}</span>` : ""}${today ? TODAY_BADGE : ""}<span>${nearTxt(x)}${x.ts ? `<time title="${postedAt(x)}">${ago(x)}</time>` : ""}</span>${km ? `<span class="card-km">${km}</span>` : ""}</div>`;
 

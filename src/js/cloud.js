@@ -743,6 +743,7 @@ const nakgoMarket = (() => {
                     if (prefs && fuelEstimate({...calc,cons:prefs.cons,fuel:prefs.fuel})) {
                         calc.cons = prefs.cons;
                         calc.fuel = prefs.fuel;
+                        if (prefs.own === true) calc.own = true;
                     }
                 } catch {}
             }
