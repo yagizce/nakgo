@@ -100,10 +100,30 @@ function fuelEstimate(values) {
     return [distance,litres,fuel,extras,total].every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER) ? {distance,litres,fuel,extras,total} : null;
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
-// Varsayılan litre fiyatıyla tutar gösterilmez; yalnız kullanıcı kendi fiyatını girdiyse (calc.own).
-function routeFuel(km) {
-    if (!(calc.own && km > 0 && calc.fuel > 0 && calc.cons > 0)) return "";
-    const value = fuelEstimate({km, cons:calc.cons, fuel:calc.fuel, toll:0, other:0, back:false});
+// Varsayılan litre fiyatıyla tutar gösterilmez: kullanıcının kendi fiyatı (calc.own), yoksa çıkış ilinin EPDK fiyatı.
+const liveFuel = {};
+const netFuel = price => price * (1 - (calc.disc || 0) / 100);
+function liveFuelPrice(city) {
+    if (!city) return null;
+    const hit = liveFuel[city];
+    if (typeof fetch === "function" && (!hit || Date.now() - hit.at > (hit.price ? 6 * 3600000 : 600000))) {
+        liveFuel[city] = {...hit, at:Date.now()};
+        fetch("/api/fuel-price?city=" + encodeURIComponent(city)).then(r => r.ok ? r.json() : null).catch(() => null).then(v => {
+            liveFuel[city] = {at:Date.now(), price:v && v.price > 0 ? +v.price : 0, date:v ? String(v.date || "") : ""};
+            paintFuel(city);
+        });
+    }
+    return liveFuel[city]?.price ? liveFuel[city] : null;
+}
+function fuelRate(city) {
+    if (calc.own && calc.fuel > 0) return {price:netFuel(calc.fuel), date:""};
+    const live = liveFuelPrice(city);
+    return live ? {price:netFuel(live.price), date:live.date} : null;
+}
+function routeFuel(km, city) {
+    const rate = km > 0 && calc.cons > 0 ? fuelRate(city) : null;
+    if (!rate) return "";
+    const value = fuelEstimate({km, cons:calc.cons, fuel:rate.price, toll:0, other:0, back:false});
     return value ? "≈ " + Math.round(value.litres).toLocaleString("tr-TR") + " L · " + fmt(Math.round(value.fuel)) : "";
 }
 const tonSuffix = ton => ton == null ? "" : " · " + ton + " ton";

@@ -9,5 +9,9 @@ module.exports = ({run}) => {
     ok(r("return routeFuel(100)==='≈ 32 L · 1.600 ₺' && !routeFuel(0)"),'tek yön, gider ve dönüş hariç');
     ok(r("return !lCard(loads[0]).includes('cargo-ton') && lCard(loads[0]).includes('≈ 32 L · 1.600 ₺')"),'kart');
     ok(r("calc.own=false; return !routeFuel(100) && !lCard(loads[0]).includes('₺')"),'kendi fiyatını girmeden tutar yok');
+    ok(r("calc.own=true; calc.disc=10; return routeFuel(100,'İstanbul')==='≈ 32 L · 1.440 ₺'"),'indirim kendi fiyatına uygulanır');
+    ok(r("calc.own=false; liveFuel['İstanbul']={at:Date.now(),price:80,date:'2026-12-27'}; return routeFuel(100,'İstanbul')==='≈ 32 L · 2.304 ₺' && !routeFuel(100,'Ankara')"),'çıkış ilinin EPDK fiyatı, indirimli');
+    ok(r("const t=routeCosts(100,'İstanbul')[2][1]; return t.includes('72 ₺/L') && t.includes('27.12 EPDK fiyatı') && t.includes('%10 indirimli')"),'detayda tarih ve indirim');
+    ok(r("calc.own=true; return routeFuel(100,'İstanbul')==='≈ 32 L · 1.440 ₺'"),'kendi fiyatı EPDK fiyatını ezer');
   });
 };
