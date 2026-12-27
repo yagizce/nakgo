@@ -104,6 +104,7 @@ function cardDistance(x) {
 }
 // EPDK fiyatı sonradan gelince yalnız ilgili kartların mesafe satırı yenilenir; liste yeniden çizilmez.
 function paintFuel(city) {
+    paintFuelDetail(city);
     document.querySelectorAll(".card-km[data-from]").forEach(el => {
         if (el.dataset.from === city) el.textContent = cardDistance({from:city, km:+el.dataset.dist});
     });
