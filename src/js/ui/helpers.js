@@ -90,30 +90,30 @@ function toggleTheme() {
 
 function openCalc() {
     const m = $("#sheetBody"); m.dataset.k = "";
-    const num = (k,t,u) => `<div><label for="calc-${k}">${t}</label><div class="unit"><input id="calc-${k}" data-k="${k}" type="number" min="0" inputmode="decimal" value="${calc[k]}"><em>${u}</em></div></div>`;
-    m.innerHTML = `<div class="load-detail fuel-detail"><div class="detail-top"><b>Mazot ve Gider Hesaplama</b><button class="chip detail-close" id="cx">Kapat ×</button></div><div class="fuel-result" id="res" role="status" aria-live="polite"></div><div class="detail-scroll"><section class="detail-group"><h2>Yol</h2>${num("km","Tek yön mesafe","km")}<label class="chk"><input type="checkbox" id="bk" ${calc.back?"checked":""}> Boş dönüşü de hesapla</label></section><section class="detail-group"><h2>Mazot ve tüketim</h2><div class="row">${num("fuel","Litre fiyatı","₺/L")}${num("cons","Tüketim","L/100 km")}</div><p class="estimate-note">Litre fiyatı hesaplama varsayımıdır. Güncel pompa fiyatını kendin gir.</p></section><details class="profile-panel"><summary>Otoyol ve diğer giderler</summary><div class="row">${num("toll","Otoyol / köprü","₺")}${num("other","Diğer giderler","₺")}</div></details><p class="estimate-note">Sonuç yaklaşık giderdir; trafik, yük ve sürüş koşullarına göre değişir. Boş dönüş seçimi mesafeyi iki katına çıkarır. Litre fiyatını girdiğinde ilanlarda da tahmini litre ve mazot tutarı görünür. Bu iki ayar cihazında saklanır.</p></div></div>`;
+    const num = (k,t,u) => `<div><label for="calc-${k}">${t}</label><div class="unit"><input id="calc-${k}" data-k="${k}" type="number" min="0" inputmode="decimal" value="${calc[k]??0}"><em>${u}</em></div></div>`;
+    m.innerHTML = `<div class="load-detail fuel-detail"><div class="detail-top"><b>Mazot ve Gider Hesaplama</b><button class="chip detail-close" id="cx">Kapat ×</button></div><div class="fuel-result" id="res" role="status" aria-live="polite"></div><div class="detail-scroll"><section class="detail-group"><h2>Yol</h2>${num("km","Tek yön mesafe","km")}<label class="chk"><input type="checkbox" id="bk" ${calc.back?"checked":""}> Boş dönüşü de hesapla</label></section><section class="detail-group"><h2>Mazot ve tüketim</h2><div class="row">${num("fuel","Litre fiyatı","₺/L")}${num("cons","Tüketim","L/100 km")}</div>${num("disc","İndirim yüzdesi","%")}<p class="estimate-note">Litre fiyatı hesaplama varsayımıdır. Güncel pompa fiyatını kendin gir. Anlaşmalı indirimin varsa yüzdesini yaz.</p></section><details class="profile-panel"><summary>Otoyol ve diğer giderler</summary><div class="row">${num("toll","Otoyol / köprü","₺")}${num("other","Diğer giderler","₺")}</div></details><p class="estimate-note">Sonuç yaklaşık giderdir; trafik, yük ve sürüş koşullarına göre değişir. Boş dönüş seçimi mesafeyi iki katına çıkarır. İlanlarda çıkış ilinin EPDK motorin fiyatı kullanılır; litre fiyatını kendin girersen o geçerli olur (EPDK fiyatına dönmek için 0 yaz). Tüketim, litre fiyatı ve indirim cihazında saklanır.</p></div></div>`;
     const out=()=>{
-        const value=fuelEstimate(calc);
+        const value=fuelEstimate({...calc,fuel:netFuel(calc.fuel)});
         if(!value){$("#res").textContent="Hesaplamak için geçerli değerler gir.";return;}
         const {distance,litres,fuel,extras,total}=value;
-        $("#res").innerHTML=`<span>Tahmini toplam gider</span><strong>${fmt(Math.round(total))}</strong><div class="fuel-metrics"><div><b>${f1(litres)} L</b><span>Mazot</span></div><div><b>${distance.toLocaleString("tr-TR")} km</b><span>Toplam yol</span></div></div><p>Mazot ${fmt(Math.round(fuel))} · Diğer giderler ${fmt(Math.round(extras))}</p>`;
+        $("#res").innerHTML=`<span>Tahmini toplam gider</span><strong>${fmt(Math.round(total))}</strong><div class="fuel-metrics"><div><b>${f1(litres)} L</b><span>Mazot</span></div><div><b>${distance.toLocaleString("tr-TR")} km</b><span>Toplam yol</span></div></div><p>Mazot ${fmt(Math.round(fuel))}${calc.disc?` (%${calc.disc} indirimli)`:""} · Diğer giderler ${fmt(Math.round(extras))}</p>`;
     };
     const update=patch=>{
         const previous={...calc};
         Object.assign(calc,patch);
         if("fuel" in patch) calc.own=true;
         let stored=false;
-        if(fuelEstimate(calc)) {
+        if(fuelEstimate(calc) && (calc.disc||0)>=0 && (calc.disc||0)<100) {
             if(nakgoMarket.locked()) {
                 try {
-                    localStorage.setItem('ng-route-fuel', JSON.stringify({cons:calc.cons,fuel:calc.fuel,own:calc.own===true}));
+                    localStorage.setItem('ng-route-fuel', JSON.stringify({cons:calc.cons,fuel:calc.fuel,own:calc.own===true,disc:calc.disc||0}));
                     stored=true;
                 } catch {calc=previous;toast("Mazot ayarları kaydedilemedi.");}
             } else stored=save();
         }
         else {calc=previous;toast("Hesaplama için geçerli, sıfır veya daha büyük değerler gir.");}
         if(!stored){
-            m.querySelectorAll("[data-k]").forEach(i=>i.value=calc[i.dataset.k]);
+            m.querySelectorAll("[data-k]").forEach(i=>i.value=calc[i.dataset.k]??0);
             $("#bk").checked=calc.back;
         }
         out();
