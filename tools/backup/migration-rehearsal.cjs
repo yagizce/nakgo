@@ -54,6 +54,10 @@ async function applyOne(db,m,{lockTimeout,statementTimeout}){
 }
 
 async function runFixtures(db){
+  // This chain includes guest redaction. Never fall back to legacy public fields on restore.
+  const privacy=fs.readFileSync(path.join(root,'supabase/migrations/20261219140000_guest_privacy.sql'),'utf8');
+  if(require('node:crypto').createHash('sha256').update(privacy.replaceAll('\r\n','\n')).digest('hex')!==
+    '38c0df8200c7de02a578193db96d53a581cd0dc3c81dfd8c2e99b845c9743eb4')throw Error('unreviewed guest projection');
   const inventory=async()=>JSON.stringify((await db.query(`select
     (select count(*) from auth.users) users,(select count(*) from public.profiles) profiles,(select count(*) from public.listings) listings,
     (select count(*) from public.transport_jobs) jobs,(select count(*) from public.listing_favorites) favorites,
@@ -64,6 +68,7 @@ async function runFixtures(db){
   const out=[];
   for(const f of fs.readdirSync(path.join(root,'supabase/tests')).filter(f=>f.endsWith('.sql')).sort()){
     await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub','',false)");
+    await db.query("select set_config('nakgo.test_guest_privacy','on',false)");
     const before=await inventory();
     try{await db.exec(fs.readFileSync(path.join(root,'supabase/tests',f),'utf8'));}
     catch(e){await db.exec('rollback;reset role').catch(()=>{});out.push({file:f,ok:false,error:e.message});continue;}

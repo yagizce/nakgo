@@ -569,6 +569,7 @@ const nakgoAuth = (() => {
         const values={kind:input.kind,owner_label:String(state.profile.display_name||'NakGo kullanıcısı').trim().slice(0,60)};
         for(const key of listingFields)if(Object.prototype.hasOwnProperty.call(input,key))values[key]=input[key];
         // owner_label sunucuda profilden konur; v1 göndermeyi kabul etmez.
+        if(values.kind==='load' && values.amount==null)delete values.amount;
         const {owner_label,...listing}=values,key=account.id+'\n'+JSON.stringify(listing);
         return via(async()=>{
             if(key!==createKey){createKey=key;createId=requestId();}
@@ -735,6 +736,17 @@ const nakgoMarket = (() => {
             if(!locked() && (next||nextGuest)) demo={data:JSON.parse(JSON.stringify(stateData())),incoming,carriers,names,appr,events,allO,seen};
             const startup=!account&&!guestMode;
             empty(); account=next; guestMode=nextGuest; nakgoFavorites.reset(); nakgoAlerts.reset(); nakgoAdminAccess.reset();
+            if(next || nextGuest) {
+                calc = {...defaultCalc};
+                try {
+                    const prefs = JSON.parse(localStorage.getItem('ng-route-fuel') || 'null');
+                    if (prefs && fuelEstimate({...calc,cons:prefs.cons,fuel:prefs.fuel})) {
+                        calc.cons = prefs.cons;
+                        calc.fuel = prefs.fuel;
+                        if (prefs.own === true) calc.own = true;
+                    }
+                } catch {}
+            }
             if(!next && !nextGuest && demo) {
                 applyState(demo.data); ({incoming,carriers,names,appr,events,allO,seen}=demo); demo=null;
             }
@@ -749,7 +761,7 @@ const nakgoMarket = (() => {
     }
     function mapped(r) {
         return {id:r.kind==='truck'?'t'+r.id:r.id,remoteId:r.id,_remote:true,uid:r.owner_id,mine:r.owner_id===account,
-            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
+            from:r.from_city,to:r.to_city,fromD:r.from_district||'',toD:r.to_district||'',veh:r.vehicle,body:r.body,ton:r.amount == null ? null : Number(r.amount),cap:Number(r.amount),cargo:r.cargo,
             owner:r.owner_label||'NakGo üyesi',who:r.owner_label||'NakGo üyesi',date:r.available_on||'',dateEnd:r.available_until||'',time:r.available_time||'',...(r.loading_text!=null?{dateText:r.loading_text}:{}),note:r.note||'',
             items:r.items||[],img:imgOk(r.image_data)?r.image_data:'',closed:r.status!=='active'||Date.parse(r.expires_at)<=Date.now(),shut:r.status!=='active',expiresAt:Date.parse(r.expires_at),archived:r.status==='archived',
             ts:Date.parse(r.created_at),rate:'Yeni',rev:Number.isSafeInteger(r.revision)?r.revision:null,hasPhoto:r.has_photo===true||imgOk(r.image_data)};

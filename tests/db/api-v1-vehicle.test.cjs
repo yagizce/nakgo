@@ -38,6 +38,26 @@ test('API v1 araç verileri (B10)',async t=>{
     await db.exec('reset session_replication_role');
     const catalog=(await call(db,null,'listing_catalog_v1',[],'anon')).data;
 
+    await t.test('Tonajsız yük ve misafir gizliliği: v0, v1 liste ve ayrıntı',async()=>{
+      const input={kind:'load',from_city:'Ankara',to_city:'İzmir',from_district:'Çankaya',vehicle:'Tır',body:'Tenteli',
+        cargo:'Özel 05000000000',loading_text:'Özel 05000000000',contact_consent:false};
+      const created=await call(db,A,'listing_create_v1',[crypto.randomUUID(),input]);
+      assert.equal(created.data.listing.amount,null);
+      const id=created.data.listing.id;
+      const guest=(await call(db,null,'listing_v1',[id],'anon')).data;
+      const feed=(await call(db,null,'listings_v1',[],'anon')).data.find(x=>x.id===id);
+      const legacy=(await as(db,{role:'anon'},'select * from public.nakgo_public_listings() where id=$1',[id])).rows[0];
+      for(const row of [guest,feed,legacy]){
+        assert.equal(row.amount,null);
+        assert.equal(row.cargo,'Yük');
+        assert.deepEqual(row.items,[]);
+        assert.doesNotMatch(JSON.stringify(row),/Çankaya|Özel|05000000000/);
+      }
+      assert.equal((await call(db,A,'listing_v1',[id])).data.cargo,input.cargo);
+      assert.equal(key(await call(db,A,'listing_create_v1',[crypto.randomUUID(),truck({amount:undefined,amount_unit:undefined})])),'invalid_argument');
+      await call(db,A,'listing_close_v1',[id]);
+    });
+
     await t.test('katalog tek kaynak: tablo kısıtları, istemci listeleri ve tonaj sınırlarıyla birebir aynı',async()=>{
       assert.deepEqual(catalog.vehicles,await constraintList(db,'listings_vehicle_check'));
       assert.deepEqual(catalog.bodies,await constraintList(db,'listings_body_check'));

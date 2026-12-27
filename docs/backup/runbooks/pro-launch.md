@@ -23,7 +23,7 @@
    - `cron.job`: iki iş (`nakgo-retention`, `nakgo-daily-stats`), zamanları repodaki migration'larla aynı;
    - RLS açık tablolar ve politika sayısı Production'la aynı.
    Sonuç tutanağa yazılır. Geçici projenin ücreti varsa önceden kontrol edilir.
-4. **Bekleyen migration provası (geçici projede, ayrı onay).** Bekleyen 22 migration önce geçici projeye dosya sırasıyla
+4. **Bekleyen migration provası (geçici projede, ayrı onay).** İlk 32 sürüm doğrulanırsa bekleyen 24 migration önce geçici projeye dosya sırasıyla
    uygulanır; şema özeti `supabase/schema/snapshot.txt` ile 0 fark ve API sözleşmesi v0+v1 geçmeli
    ([migration-rehearsal.md](migration-rehearsal.md)'deki kurallar: `lock_timeout=5s`, `statement_timeout=60s`, hata
    olursa dur). Geçici proje prova bitince silinir.

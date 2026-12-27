@@ -292,7 +292,7 @@ column public.listing_conversations.updated_at timestamp with time zone not null
 column public.listing_favorites.created_at timestamp with time zone not null default now()
 column public.listing_favorites.listing_id bigint not null
 column public.listing_favorites.user_id uuid not null
-column public.listings.amount numeric not null
+column public.listings.amount numeric
 column public.listings.available_on date
 column public.listings.available_time text not null default ''::text
 column public.listings.available_until date
@@ -500,6 +500,7 @@ constraint public.listings.listings_revision_check CHECK ((revision >= 0))
 constraint public.listings.listings_status_check CHECK ((status = ANY (ARRAY['active'::text, 'closed'::text, 'archived'::text])))
 constraint public.listings.listings_to_city_check CHECK ((to_city = ANY (ARRAY['Adana'::text, 'Adıyaman'::text, 'Afyonkarahisar'::text, 'Ağrı'::text, 'Aksaray'::text, 'Amasya'::text, 'Ankara'::text, 'Antalya'::text, 'Ardahan'::text, 'Artvin'::text, 'Aydın'::text, 'Balıkesir'::text, 'Bartın'::text, 'Batman'::text, 'Bayburt'::text, 'Bilecik'::text, 'Bingöl'::text, 'Bitlis'::text, 'Bolu'::text, 'Burdur'::text, 'Bursa'::text, 'Çanakkale'::text, 'Çankırı'::text, 'Çorum'::text, 'Denizli'::text, 'Diyarbakır'::text, 'Düzce'::text, 'Edirne'::text, 'Elazığ'::text, 'Erzincan'::text, 'Erzurum'::text, 'Eskişehir'::text, 'Gaziantep'::text, 'Giresun'::text, 'Gümüşhane'::text, 'Hakkari'::text, 'Hatay'::text, 'Iğdır'::text, 'Isparta'::text, 'İstanbul'::text, 'İzmir'::text, 'Kahramanmaraş'::text, 'Karabük'::text, 'Karaman'::text, 'Kars'::text, 'Kastamonu'::text, 'Kayseri'::text, 'Kırıkkale'::text, 'Kırklareli'::text, 'Kırşehir'::text, 'Kilis'::text, 'Kocaeli'::text, 'Konya'::text, 'Kütahya'::text, 'Malatya'::text, 'Manisa'::text, 'Mardin'::text, 'Mersin'::text, 'Muğla'::text, 'Muş'::text, 'Nevşehir'::text, 'Niğde'::text, 'Ordu'::text, 'Osmaniye'::text, 'Rize'::text, 'Sakarya'::text, 'Samsun'::text, 'Siirt'::text, 'Sinop'::text, 'Sivas'::text, 'Şanlıurfa'::text, 'Şırnak'::text, 'Tekirdağ'::text, 'Tokat'::text, 'Trabzon'::text, 'Tunceli'::text, 'Uşak'::text, 'Van'::text, 'Yalova'::text, 'Yozgat'::text, 'Zonguldak'::text])))
 constraint public.listings.listings_to_district_check CHECK (((to_district IS NULL) OR ((char_length(to_district) >= 1) AND (char_length(to_district) <= 40))))
+constraint public.listings.listings_truck_capacity_required CHECK (((kind = 'load'::text) OR (amount IS NOT NULL)))
 constraint public.listings.listings_vehicle_check CHECK ((vehicle = ANY (ARRAY['Tır'::text, 'Kırkayak'::text, 'Kamyon'::text, 'Kamyonet'::text, 'Panelvan'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])))
 constraint public.profiles.profiles_about_check CHECK ((char_length(about) <= 200))
 constraint public.profiles.profiles_account_type_check CHECK ((account_type = ANY (ARRAY['carrier'::text, 'owner'::text])))
@@ -617,7 +618,7 @@ function private.api_admin() returns uuid invoker vol=v cfg=search_path="" body=
 function private.api_begin(p_fn text, p_allow_disabled boolean) returns void invoker vol=v cfg=search_path="" body=d71fd85112d72557ee1ba2c7cd37c3ac
 function private.api_cursor(p_cursor text) returns bigint invoker vol=i cfg=search_path="" body=62dedb28478fc19af7c7e6cccc88321c
 function private.api_listing_fields() returns text[] invoker vol=i cfg= body=788bdcb4a87c5e94754c9c045a5d6ef8
-function private.api_listing_json(l listings, p_member boolean, p_actor uuid, p_detail boolean) returns jsonb invoker vol=s cfg= body=2688c932a2af2f8c1f586c43e9e82d96
+function private.api_listing_json(l listings, p_member boolean, p_actor uuid, p_detail boolean) returns jsonb invoker vol=s cfg= body=942635dcd42757df7f445e611d6c9461
 function private.api_ok(p_data jsonb) returns jsonb invoker vol=i cfg=search_path="" body=29fca8ebd7103d59922ed29229384aa6
 function private.api_page(p_items jsonb, p_next bigint) returns jsonb invoker vol=i cfg=search_path="" body=dc9acd4df67355dd1b34665d7fd902f9
 function private.api_profile_json(p profiles) returns jsonb invoker vol=s cfg= body=acf6db8b0def96a754da3ba4fa093f35
@@ -702,7 +703,7 @@ function public.nakgo_list_listing_owner_blocks() returns TABLE(id uuid, owner_l
 function public.nakgo_listing_contact(p_id bigint, p_channel text) returns text definer vol=v cfg=search_path="" body=6a3a8d71e76f4ef8ab79be73cbcd5d88
 function public.nakgo_listing_items_valid(items jsonb) returns boolean invoker vol=i cfg=search_path="" body=7e921d4beda13a6780a0f057f3a61e2d
 function public.nakgo_listing_write_guard() returns trigger invoker vol=v cfg=search_path="" body=830e1160dbfa7adf2720b01c9d59ba49
-function public.nakgo_public_listings(p_before bigint) returns TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone) definer vol=s cfg=search_path="" body=b63308bd3b8ddd87c8503892a10f5042
+function public.nakgo_public_listings(p_before bigint) returns TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone) definer vol=s cfg=search_path="" body=16616bb8cabdac2749b10bd98afa7757
 function public.nakgo_remove_route_alert(p_id bigint) returns jsonb definer vol=v cfg=search_path="" body=c33c8a13f59073ff154e0135931657de
 function public.nakgo_report_listing(p_listing_id bigint, p_subject text, p_reason text, p_note text) returns jsonb definer vol=v cfg=search_path="" body=78cf33e7394d74c54981e1aba8e0bd0e
 function public.nakgo_route_alerts_seen() returns integer definer vol=v cfg=search_path="" body=cdb9883e4922eb91cfef8a25e279a2fa

@@ -217,7 +217,7 @@
         "created"
       ],
       "listing": "listing_item (member+photo)",
-      "input": "kind (zorunlu) + yazılabilir ilan alanları; amount JSON sayı, en fazla 3 ondalık (yazıldığı biçimiyle) ve amount_unit=\"ton\" zorunlu; vehicle/body katalogdan; bilinmeyen alan invalid_argument",
+      "input": "kind (zorunlu) + yazılabilir ilan alanları; yükte tonaj boşsa amount ve amount_unit gönderilmez, araçta kapasite zorunlu; girilen amount JSON sayı, en fazla 3 ondalık (yazıldığı biçimiyle) ve amount_unit=\"ton\" zorunlu; vehicle/body katalogdan; bilinmeyen alan invalid_argument",
       "idempotent": "aynı p_request_id 24 saat içinde aynı ilanı döner (created=false); farklı gövde conflict",
       "errors": [
         "invalid_argument",
