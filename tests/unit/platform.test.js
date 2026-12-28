@@ -9,7 +9,8 @@ module.exports = function register({ run, test, boot, html, ROOT, fs, path }) {
 
   run("Tema düğmesi üst barda", (r, ok) => {
     r("updTheme()"); ok(r("return el('#thh').innerHTML").includes("M21 12.8A9"), "açık temada ay simgesi");
-    r("setBg('#101722');updTheme()"); ok(r("return el('#thh').innerHTML").includes("M12 2v2"), "koyu temada güneş simgesi");
+    // Test DOM'u CSS hesaplamıyor. Tema tercihini ve önceki kabuğun CSS sonucunu birlikte kur.
+    r("document.documentElement.dataset.theme='dark';setBg('#101722');updTheme()"); ok(r("return el('#thh').innerHTML").includes("M12 2v2"), "koyu temada güneş simgesi");
     ok(/id="thh"/.test(html) && !/id="th"/.test(html), "düğme başlıkta, profilde yok");
     r("tab='me';render()"); ok(!r("return main()").includes('id="th"'), "profil sayfasında tema düğmesi yok");
   }, {});
