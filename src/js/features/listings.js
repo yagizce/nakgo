@@ -99,10 +99,17 @@ const loadsToday = x => {
 };
 const TODAY_BADGE = `<span class="tag today">${CLOCK_ICON}Bugün yükleniyor</span>`;
 function cardDistance(x) {
-    const km = listingDistance(x), cost = routeFuel(km);
-    return km ? km + " km" + (cost ? " · Mazot " + cost : "") : "";
+    const km = listingDistance(x), cost = routeFuel(km, x.from);
+    return km ? km + " km" + (cost ? " · " + cost : "") : "";
 }
-const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span class="tag ft">${label}</span>` : ""}${today ? TODAY_BADGE : ""}<span>${nearTxt(x)}${x.ts ? `<time title="${postedAt(x)}">${ago(x)}</time>` : ""}</span>${km ? `<span class="card-km">${km}</span>` : ""}</div>`;
+// EPDK fiyatı sonradan gelince yalnız ilgili kartların mesafe satırı yenilenir; liste yeniden çizilmez.
+function paintFuel(city) {
+    paintFuelDetail(city);
+    document.querySelectorAll(".card-km[data-from]").forEach(el => {
+        if (el.dataset.from === city) el.textContent = cardDistance({from:city, km:+el.dataset.dist});
+    });
+}
+const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span class="tag ft">${label}</span>` : ""}${today ? TODAY_BADGE : ""}<span>${nearTxt(x)}${x.ts ? `<time title="${postedAt(x)}">${ago(x)}</time>` : ""}</span>${km ? `<span class="card-km" data-from="${esc(x.from)}" data-dist="${listingDistance(x)}">${km}</span>` : ""}</div>`;
 
 const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}"><button type="button" class="card-open" aria-label="${esc(l.from)} → ${esc(l.to)}, ${l.ton == null ? "" : esc(l.ton) + " ton "}yük, ilanı aç"></button>
     ${cardTop(l, isF(l) ? "Öne çıkan" + (isDemoFeature(l) ? " · Örnek" : "") : "", cardDistance(l), loadsToday(l))}<div class="card-main contact-card">${cardRoute(l)}<div class="card-contact"><span>${l._remote?"İlan detayları":"Doğrudan görüş"}</span><b>${l._remote?"Yük bilgilerini incele":"Ara veya mesajlaş"}</b></div></div>

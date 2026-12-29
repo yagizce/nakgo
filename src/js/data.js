@@ -101,7 +101,7 @@ function fuelEstimate(values) {
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
 let appSettings={announcement:'',maintenance:false,fuel:null};
-function listingFuelPrice(){return appSettings.fuel??calc.fuel;}
+function calculatorPrice(){return calc.own && calc.fuel > 0 ? calc.fuel : (appSettings.fuel ?? calc.fuel);}
 function showAppSettingsNotice(){
  const main=document.getElementById('main');
  if(!main)return;
@@ -128,9 +128,14 @@ function startAppSettings(readSettings){
   try{
    const {data:s,error}=await readSettings(controller.signal);
    if(error||!s||typeof s.announcement!=='string'||typeof s.maintenance!=='boolean'||(s.fuel!==null&&!(Number.isFinite(s.fuel)&&s.fuel>0&&s.fuel<=9999)))return;
-   const before=listingFuelPrice();
+   const before=appSettings.fuel;
    appSettings=s;
-   if(before!==listingFuelPrice()&&['list','own'].includes(tab)&&!document.activeElement?.matches('input,textarea,select'))render();
+   if(before!==appSettings.fuel){
+    document.querySelectorAll(".card-km[data-from]").forEach(el=>{
+     el.textContent=cardDistance({from:el.dataset.from,km:+el.dataset.dist});
+    });
+    if(detailRoute)paintFuelDetail(detailRoute.city);
+   }
    showAppSettingsNotice();
   }finally{clearTimeout(timer);busy=false;}
  }
@@ -141,10 +146,32 @@ function startAppSettings(readSettings){
  window.addEventListener('focus',sync);
 }
 
-function routeFuel(km) {
-    if (!(km > 0 && listingFuelPrice() > 0 && calc.cons > 0)) return "";
-    const value = fuelEstimate({km, cons:calc.cons, fuel:listingFuelPrice(), toll:0, other:0, back:false});
-    return value ? "≈ " + fmt(Math.round(value.fuel)) : "";
+// Kullanıcı fiyatı, ardından panel fiyatı, ikisi de yoksa çıkış ilinin EPDK fiyatı.
+const liveFuel = {};
+const netFuel = price => price * (1 - (calc.disc || 0) / 100);
+function liveFuelPrice(city) {
+    if (!city) return null;
+    const hit = liveFuel[city];
+    if (typeof fetch === "function" && (!hit || Date.now() - hit.at > (hit.price ? 6 * 3600000 : 600000))) {
+        liveFuel[city] = {...hit, at:Date.now()};
+        fetch("/api/fuel-price?city=" + encodeURIComponent(city)).then(r => r.ok ? r.json() : null).catch(() => null).then(v => {
+            liveFuel[city] = {at:Date.now(), price:v && v.price > 0 ? +v.price : 0, date:v ? String(v.date || "") : ""};
+            paintFuel(city);
+        });
+    }
+    return liveFuel[city]?.price ? liveFuel[city] : null;
+}
+function fuelRate(city) {
+    if (calc.own && calc.fuel > 0) return {price:netFuel(calc.fuel), date:""};
+    if (appSettings.fuel !== null) return {price:netFuel(appSettings.fuel), date:"", panel:true};
+    const live = liveFuelPrice(city);
+    return live ? {price:netFuel(live.price), date:live.date} : null;
+}
+function routeFuel(km, city) {
+    const rate = km > 0 && calc.cons > 0 ? fuelRate(city) : null;
+    if (!rate) return "";
+    const value = fuelEstimate({km, cons:calc.cons, fuel:rate.price, toll:0, other:0, back:false});
+    return value ? "≈ " + Math.round(value.litres).toLocaleString("tr-TR") + " L · " + fmt(Math.round(value.fuel)) : "";
 }
 const tonSuffix = ton => ton == null ? "" : " · " + ton + " ton";
 const imageDataOK = (u, max=250000) => typeof u === "string" && u.length < max && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u);
