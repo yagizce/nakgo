@@ -55,26 +55,12 @@ const adminIcons={overview:'<path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/>',live
     moderation:'<path d="M12 4 5 7v5c0 4 3 6.7 7 8 4-1.3 7-4 7-8V7z"/><path d="m9 12 2 2 4-4"/>',archive:'<path d="M4 5h16v4H4zM5.5 9v10h13V9"/><path d="M10 13h4"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
     refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',reports:'<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     security:'<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/>',health:'<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M8 7.25h.01M8 16.75h.01"/>'};
-// Menü: sekiz bölümün bu sürümde arka ucu olanlar. Birden çok sayfası olan bölümde başlık ve alt sayfalar görünür.
-// WhatsApp ilan onayları ve Yasal Kayıtlar arka uçları hazır olmadığı için menüde yok (docs/admin-panel.md).
-const adminNav=[['Genel Bakış',[['overview','Özet'],['live','Canlı'],['stats','İstatistikler']]],['İlan Yönetimi',[['listings','İlan Yönetimi']]],
-    ['İlan Arşivi',[['archive','İlan Arşivi']]],['Şikâyet Yönetimi',[['reports','Şikâyet Yönetimi']]],
-    ['Güvenlik ve Denetim',[['security','Limit ihlalleri'],['moderation','Yönetici işlemleri'],['users','Kullanıcılar']]],['Sistem Sağlığı',[['health','Sistem Sağlığı']]]];
-const adminPageInfo={overview:'Bekleyen işler ve uyarılar. Sayılar sunucudan o anda okunur.',live:'Bugünün ilanları ve iletişim tıklamaları; 30 saniyede bir yenilenir.',
-    stats:'Günlük ilan ve kullanıcı sayıları. Temizlenen ilanlar günlük toplamlarda kalır.',
-    listings:'İlan ara, filtrele ve incele. Yayından kaldırma ve yasal saklama gerekçeyle yapılır ve işlem kaydına yazılır.',
-    archive:'Kişisel bilgileri temizlenmiş ilanlar, saklama süreleri ve gece temizliğinin son çalışmaları.',
-    reports:'Kullanıcı şikâyetleri. Her karar gerekçeyle verilir ve yönetici işlem kaydına yazılır.',
-    security:'Telefon görüntüleme sınırını aşan hesaplar (60 dakikada 30, 24 saatte 100 farklı ilan). Kayıtlar değiştirilemez ve 1 yıl saklanır.',
-    moderation:'Yöneticilerin yaptığı bütün işlemler: hedef, gerekçe, yönetici ve zaman.',
-    users:'Hesap ara; askıya alma, engelleme, silme ve yönetici yetkisi gerekçeyle yapılır.',
-    health:'Veritabanı, API ve zamanlanmış görevlerin durumu. Yalnız veritabanında kayıtlı bilgiler gösterilir.'};
 const adminIcon=name=>'<svg class="adm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+adminIcons[name]+'</svg>';
 async function openAdminPanel() {
     if(!nakgoMarket.active())return;
     const generation=++adminPanelGeneration,account=nakgoMarket.token(), body=$('#sheetBody');
     const host=typeof ADMIN_HOST!=='undefined'&&ADMIN_HOST;
-    let section='overview',offset=0,search='',filter='',request=0,stats=null,health=null,rows=[],more=false,selected=0,panel=null;
+    let section='overview',offset=0,search='',filter='',request=0,stats=null,health=null,rows=[],more=false,selected=0,panel=null,period='day';
     // query: birleşik filtreler (sunucuda doğrulanır). checked: toplu işlem için seçili ilanlar (yalnız bu sayfa).
     let retention=null,query={},checked=new Map(),filtersOpen=false,range={days:30,from:'',to:''},insights=null,dayPage=0,tip=-1;
     // Canlı sayfa: 30 sn'de bir kendini yeniler; sekme gizliyken istek atmaz. Koyu görünüm yalnız bu sayfada ve isteğe bağlıdır.
@@ -83,8 +69,7 @@ async function openAdminPanel() {
     let dark=false,shown='';
     try{liveDark=localStorage.getItem('nakgo-admin-live-dark')==='1';dark=localStorage.getItem('nakgo-admin-dark')==='1';}catch{}
     const history=new Map();
-    const titles=Object.fromEntries(adminNav.flatMap(([,items])=>items));
-    const groupOf=key=>adminNav.find(([,items])=>items.some(([k])=>k===key));
+    const titles={overview:'Genel bakış',live:'Canlı',listings:'İlanlar',users:'Kullanıcılar',moderation:'Yönetici işlemleri',archive:'Arşiv ve saklama',stats:'İstatistikler',reports:'Şikâyet Yönetimi',security:'Limit ihlalleri',health:'Sistem Sağlığı'};
     const valid=()=>generation===adminPanelGeneration&&account===nakgoMarket.token()&&body.dataset.k==='admin';
     // Tüm saatler Türkiye saatiyle gösterilir; cihazın saat dilimi sonucu değiştirmez.
     const TZ='Europe/Istanbul';
@@ -100,6 +85,7 @@ async function openAdminPanel() {
     const changeText=value=>value===null?'önceki dönemde kayıt yok':(value>0?'+':'')+value+'%';
     const plus=(value,days)=>value?new Date(Date.parse(value)+days*864e5).toISOString():null;
     const place=(city,district)=>esc(city||'?')+(district?' <small>'+esc(district)+'</small>':'');
+    const sourceLogo=row=>row.source==='whatsapp'?' <img src="icons/whatsapp-source.svg" alt="WhatsApp" title="WhatsApp" width="16" height="16">':'';
     const kindText=k=>k==='load'?'Yük':k==='truck'?'Boş araç':'—';
     const typeText=t=>t==='carrier'?'Taşıyıcı':t==='owner'?'Yük sahibi':'Belirtilmemiş';
     // Eski satırlarda state yoksa durum basitçe çıkarılır.
@@ -115,12 +101,106 @@ async function openAdminPanel() {
     const reasonText={fake:'Sahte ilan',fraud:'Dolandırıcılık şüphesi',inappropriate:'Uygunsuz içerik',wrong_info:'Yanlış bilgi',other:'Diğer'};
     const reportState={open:['Açık','bad'],reviewing:['İnceleniyor','warn'],resolved:['Çözüldü','ok'],rejected:['Reddedildi','mute']};
     // Hesap durumu: ana yönetici, yönetici, silindi, engelli, askıda veya aktif.
-    const userState=row=>row.owner?['Ana yönetici','brand']:row.protected?['Yönetici','brand']:row.deleted_at?['Silindi','mute']:row.banned?['Engelli','bad']:row.suspended?['Askıda','bad']:['Aktif','ok'];
+    const userState=row=>row.limited?['Faaliyet engeli','bad']:row.owner?['Ana yönetici','brand']:row.protected?['Yönetici','brand']:row.deleted_at?['Silindi','mute']:row.banned?['Engelli','bad']:row.suspended?['Askıda','bad']:['Aktif','ok'];
     const option=(value,label,current)=>'<option value="'+esc(value)+'"'+(current===value?' selected':'')+'>'+esc(label)+'</option>';
     const list=name=>{try{return name==='cities'?cities:name==='vehicles'?vehicles:bodies;}catch{return [];}};
     const activeFilters=()=>Object.values(query).filter(v=>v!==''&&v!==undefined&&v!==null).length+(search?1:0);
     const reset=()=>{offset=0;selected=0;panel=null;checked=new Map();};
     body.dataset.k='admin';$('#sheet').classList.add('open');
+    // Shared • panel tools, same navigation, forms and session boundary.
+    const toolSections={operations:'İşletim',privacy:'KVKK'};
+    Object.assign(titles,toolSections);
+    let toolData=null,focusRecord=null;
+    const toolsRPC=(op,data={})=>nakgoAuth.adminPage('tools',0,'','',{p_op:op,p_data:data});
+    const toolBtn=(action,title)=>'<button type="button" class="adm-btn" data-tool="'+action+'">'+title+'</button>';
+    const toolCard=(title,content)=>'<section class="adm-card"><div class="adm-card-head"><h2>'+esc(title)+'</h2></div>'+content+'</section>';
+    const toolNote=s=>'<p class="adm-note">'+esc(String(s))+'</p>';
+    const toolList=(list,fn)=>list.length?list.map(x=>toolNote(fn(x))).join(''):toolNote('Kayıt yok.');
+    const opNames={limit_1:'1 gün engel',limit_7:'7 gün engel',limit_30:'30 gün engel',limit_permanent:'Süresiz engel',limit_0:'Süreli engel kaldırıldı',save:'Panel ayarları',edit:'İlan düzenlendi',suspend:'Askıya alındı',resume:'Askı kaldırıldı'};
+    function toolsView(){
+        const x=toolData;
+        if(!x)return;
+        if(x.available===false){frame(toolCard('KVKK başvuruları',toolNote('Bu ortamda başvuru kaynağı henüz bağlı değil.')),true);return;}
+        const opt=(key,label,list,val)=>'<label>'+label+'<select name="'+key+'">'+list.map(v=>'<option value="'+esc(v[0])+'" '+(String(val)===v[0]?'selected':'')+'>'+esc(v[1])+'</option>').join('')+'</select></label>';
+        const input=(key,label,value)=>'<label>'+label+'<input type="number" name="'+key+'" min="0.01" step="0.01" value="'+esc(String(value??''))+'"></label>';
+        const form=(op,fields,label)=>'<form class="adm-form" data-admin-form="'+op+'"><div class="adm-fgrid">'+fields+'</div><label>Gerekçe veya işlem referansı<textarea name="reason" required minlength="'+(op==='resolve'?10:3)+'" maxlength="300"></textarea></label><button class="adm-btn primary">'+label+'</button><p role="alert"></p></form>';
+        let html='';
+        if(section==='operations'){
+            const mb=x.bytes/1048576;
+            html=toolCard('WhatsApp · son 30 gün',x.whatsapp_available===false
+                ?toolNote('Bu ortamda WhatsApp veri kaynağı henüz bağlı değil.')
+                :toolNote('Gelen mesaj '+num(x.sources)+' · Yayınlanan ilan '+num(x.published)+' · Reddedilen '+num(x.rejected)+' · Tekrarlanan içerik '+num(x.duplicates))+toolNote('Grup performansı için kaynak grup kimliği bekleniyor.'))+
+            toolCard('Şüpheli tekrarlar',toolNote('Aynı numara, güzergâh, tür ve araç. Otomatik ceza uygulanmaz.')+toolList(x.flags,f=>f.from_city+' → '+f.to_city+' · '+f.vehicle+' · #'+f.ids.join(', #')))+
+            toolCard('Yoğun güzergâhlar · son 30 gün',toolList(x.routes,r=>r.from_city+' → '+r.to_city+' · '+r.total+' ilan · '+r.loads+' yük'))+
+            toolCard('Kaynak kullanımı',toolNote('Supabase veritabanı · '+num(mb.toFixed(1))+' MiB · '+(mb>=450?'Kritik':mb>=400?'Yüksek':mb>=350?'Uyarı':'350 MiB altında')))+
+            toolCard('Uygulama ayarları',toolNote('Duyuru herkese görünür. Bakım yalnız yeni ilan yayınını durdurur. Fiyat boşsa kişisel ayar kullanılır.')+toolBtn('settings','Duyuru, bakım ve mazot'))+
+            toolCard('Son panel işlemleri',toolList(x.log,r=>date(r.at)+' · '+(opNames[r.operation]||r.operation)+(r.operation==='edit'?' #'+r.target:'')));
+        }else if(section==='privacy'){
+            html=toolCard('KVKK başvuruları',x.length?x.map((r,i)=>'<div class="adm-card-head"><span>#'+esc(String(r.id))+' · '+esc(r.kind==='deletion'?'Silme':r.kind)+' · '+esc(r.status==='open'?'Açık':'İncelemede')+' · Son gün '+day(r.due_at)+'</span>'+toolBtn('case-'+i,'İncele')+'</div>').join(''):toolNote('Açık başvuru yok.'));
+        }else{
+            html=toolBtn('return','‹ Geri');
+            if(section==='settings')html+=toolCard('Uygulama ayarları',form('save',input('fuel','Mazot (₺/L)',x.fuel)+opt('maintenance','Yeni ilan girişi',[['false','Açık'],['true','Bakım']],x.maintenance)+'<label class="f-wide">Duyuru<textarea maxlength="500" name="announcement">'+esc(x.announcement)+'</textarea></label>','Ayarları uygula'));
+            if(section==='listing'){
+                const opts=a=>a.map(v=>[v,v]);
+                html+=toolCard('İlan #'+focusRecord.id,form('edit',opt('from_city','Çıkış',opts(cities),x.from_city)+opt('to_city','Varış',opts(cities),x.to_city)+opt('vehicle','Araç',opts(vehicles),x.vehicle)+input('amount',x.kind==='truck'?'Kapasite (ton)':'Tonaj',x.amount),'Düzeltmeyi kaydet'));
+            }
+            if(section==='history'){
+                html+=toolCard('Hesap geçmişi · '+focusRecord.display_name,toolNote(x.suspended?'Faaliyetleri askıda':x.until_at==='infinity'?'Süresiz faaliyet engeli':x.until_at?'Faaliyet engeli · '+date(x.until_at):'Etkin')+
+                (focusRecord.protected||focusRecord.is_self||x.suspended?'':form('limit',opt('days','Faaliyet engeli',[['','Seç'],['1','1 gün'],['7','7 gün'],['30','30 gün'],['permanent','Süresiz'],...(x.until_at?[['0','Engeli kaldır']]:[])],''),'Uygula')))+
+                toolCard('Erişilebilir son ilanlar',toolList(x.listings,r=>'#'+r.id+' · '+r.from_city+' → '+r.to_city+' · '+r.status))+
+                toolCard('Hakkındaki şikâyetler',toolList(x.reports,r=>'#'+r.id+' · '+r.reason+' · '+r.status))+
+                toolCard('Yaptırımlar',toolList(x.actions,r=>date(r.created_at)+' · '+(opNames[r.action]||r.action)));
+            }
+            if(section==='case')html+=toolCard('Başvuru #'+x.id,toolNote('Bu ekran hesap silmez.')+form('resolve',opt('status','Karar',[['reviewing','İncelemede'],['rejected','Reddet'],...(x.kind==='deletion'?[]:[['completed','Tamamlandı']])],''),'Kararı kaydet'));
+        }
+        frame(html,true);
+    }
+    function bindTools(){
+        const here=section,ticket=request;
+        const current=()=>valid()&&here===section&&ticket===request;
+        body.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
+            if(!current())return;
+            const key=b.dataset.tool;
+            if(key==='return'){section=({case:'privacy',listing:'listings',history:'users',settings:'operations'})[section]||'overview';reset();load();return;}
+            if(key.startsWith('case-')){focusRecord=toolData[Number(key.slice(5))];section='case';}
+            else{focusRecord=rows[selected];section=key;}
+            load();
+        });
+        const f=$('#sheetBody [data-admin-form]');
+        if(!f)return;
+        f.onsubmit=async e=>{
+            e.preventDefault();
+            const submit=f.querySelector('button'),alert=f.querySelector('[role=alert]');
+            if(!current()||submit.disabled)return;
+            const op=f.dataset.adminForm,data=Object.fromEntries(new FormData(f));
+            if(op==='limit'&&!data.days){alert.textContent='Süre seç.';return;}
+            if(op==='save')data.maintenance=data.maintenance==='true';
+            else data.id=String(focusRecord.id);
+            if(op==='resolve')data.revision=toolData.revision;
+            else data.version=toolData.version;
+            if(!window.confirm(op==='save'?'Duyuru herkese görünür. '+(data.maintenance?'Yeni ilan yayını duracak.':'Bakım kapalı olacak.')+' Ayarları uygula?':submit.textContent+'?'))return;
+            submit.disabled=true;
+            try{
+                await toolsRPC(op,data);
+                if(!current())return;
+                toast('Kaydedildi');
+                if(op==='resolve')section='privacy';
+                load();
+            }catch{if(current()){alert.textContent='Kaydedilemedi. Yetkini ve alanları kontrol edip yenile.';submit.disabled=false;}}
+        };
+    }
+    async function loadTools(ticket){
+        const key=section;
+        toolData=null;
+        frame('<p role="status">Yükleniyor…</p>',true);
+        try{
+            const value=key==='case'?focusRecord:await toolsRPC(key==='operations'?'metrics':key,['listing','history'].includes(key)?{id:String(focusRecord.id)}:{});
+            if(!valid()||request!==ticket||key!==section)return;
+            toolData=value;toolsView();
+        }catch{
+            if(valid()&&request===ticket&&key===section)frame(toolBtn('return','‹ Geri')+toolNote('Kayıt alınamadı. Yetkini kontrol et.'),true);
+        }
+    }
     function frame(content,authorized=false){
         if(!valid())return;
         if(!authorized){
@@ -132,21 +212,17 @@ async function openAdminPanel() {
         // Aynı bölümde yeniden çizimde kaydırma konumu korunur; Görüntüle veya seçim listeyi başa atmaz.
         const keep=shown===section?body.scrollTop:0,isDark=section==='live'?liveDark:dark;shown=section;
         if(typeof document!=='undefined')document.documentElement.classList.toggle('admin-dark',isDark);
-        const navBtn=([key,label])=>'<button class="adm-nav-btn" data-admin-section="'+key+'" aria-label="'+label+'" aria-pressed="'+(section===key)+'">'+adminIcon(key)+'<span class="l-long">'+label+'</span></button>';
-        const nav=adminNav.map(([group,items])=>items.length>1?'<div class="adm-nav-group" role="group" aria-label="'+group+'"><span class="adm-nav-label">'+group+'</span>'+items.map(navBtn).join('')+'</div>':navBtn(items[0])).join('');
-        // Sayfa başı: bölüm adı, açıklama; çok sayfalı bölümde sayfa sekmeleri (menüdekiyle aynı sayfalar).
-        const [group,items]=groupOf(section)||[titles[section],[]];
-        const tabs=items.length>1?'<div class="adm-seg adm-tabs" role="group" aria-label="'+group+' sayfaları">'+items.map(([k,l])=>'<button type="button" data-admin-tab="'+k+'" aria-pressed="'+(section===k)+'">'+l+'</button>').join('')+'</div>':'';
-        body.innerHTML='<div class="adm'+(isDark?' adm-dark':'')+'"><div class="adm-shell"><nav class="adm-nav" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+nav+
-            '</nav><div class="adm-page"><div class="adm-top"><div class="adm-head"><h1>'+group+'</h1><p>'+(adminPageInfo[section]||'')+'</p></div><div class="adm-top-act">'+
-            (section==='live'?'':'<button class="adm-btn" id="admin-theme" type="button" aria-pressed="'+dark+'">'+(dark?'Açık görünüm':'Koyu görünüm')+'</button>')+'<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div>'+tabs+'</div>'+content+'</div></div></div>';
+        body.innerHTML='<div class="adm'+(isDark?' adm-dark':'')+'"><div class="adm-shell"><div class="adm-nav" role="navigation" aria-label="Yönetim bölümleri"><span class="adm-brand">NakGo</span>'+
+            Object.entries(titles).map(([key,label])=>'<button class="adm-nav-btn" data-admin-section="'+key+'" aria-label="'+label+'" aria-pressed="'+(section===key)+'">'+adminIcon(({operations:'stats',privacy:'security'})[key]||key)+'<span class="l-long">'+label+'</span></button>').join('')+
+            '</div><div class="adm-page"><div class="adm-top"><p class="adm-crumb"><span>Yönetici paneli</span> › <b>'+(titles[section]||({case:'KVKK',settings:'Ayarlar',listing:'İlan düzenleme',history:'Kullanıcı geçmişi'})[section])+'</b></p><div class="adm-top-act">'+
+            (section==='live'?'':'<button class="adm-btn" id="admin-theme" type="button" aria-pressed="'+dark+'">'+(dark?'Açık görünüm':'Koyu görünüm')+'</button>')+'<button class="adm-btn" id="admin-refresh" type="button">'+adminIcon('refresh')+'Yenile</button><button class="adm-btn" id="admin-close" type="button">'+(host?'Çıkış yap':'Kapat ×')+'</button></div></div>'+content+'</div></div></div>';
         $('#admin-close').onclick=host?()=>{closeSheet();adminHostOpened=false;nakgoAuth.signOut();}:closeSheet;
         $('#admin-refresh').onclick=load;
         if($('#admin-theme'))$('#admin-theme').onclick=()=>{dark=liveDark=!dark;try{localStorage.setItem('nakgo-admin-dark',dark?'1':'0');localStorage.setItem('nakgo-admin-live-dark',dark?'1':'0');}catch{}render();};
         body.scrollTop=keep;
         if(typeof applyDims==='function')applyDims(body);
         const on=(selector,fn)=>body.querySelectorAll(selector).forEach(fn);
-        on('[data-admin-section],[data-admin-go],[data-admin-tab]',button=>button.onclick=()=>{section=button.dataset.adminSection||button.dataset.adminGo||button.dataset.adminTab;search='';filter=button.dataset.adminGoFilter||'';query={};reset();load();});
+        on('[data-admin-section],[data-admin-go]',button=>button.onclick=()=>{section=button.dataset.adminSection||button.dataset.adminGo;search='';filter=button.dataset.adminGoFilter||'';query={};reset();load();});
         on('[data-admin-filter]',button=>button.onclick=()=>{filter=button.dataset.adminFilter;reset();load();});
         // İlan durum ve tür çipleri diğer filtrelerle birleşir.
         on('[data-admin-state]',button=>button.onclick=()=>{const v=button.dataset.adminState;if(v==='')delete query.state;else query.state=v;reset();load();});
@@ -156,6 +232,7 @@ async function openAdminPanel() {
         on('[data-admin-do]',button=>button.onclick=()=>confirmAction(rows[Number(button.dataset.adminIndex)],button.dataset.adminDo));
         on('[data-admin-check]',box=>box.onchange=()=>{const row=rows[Number(box.dataset.adminCheck)];if(!row)return;if(box.checked)checked.set(String(row.id),row);else checked.delete(String(row.id));render();});
         on('[data-admin-owner]',button=>button.onclick=()=>{const id=button.dataset.adminOwner;section='users';search='';filter='';query={user:id};reset();load();});
+        on('[data-admin-period]',button=>button.onclick=()=>{period=button.dataset.adminPeriod;render();});
         on('[data-admin-range]',button=>button.onclick=()=>{range={days:Number(button.dataset.adminRange),from:'',to:''};dayPage=0;tip=-1;load();});
         on('[data-admin-tip]',item=>{const show=()=>{if(tip===Number(item.dataset.adminTip))return;tip=Number(item.dataset.adminTip);showTip();};item.onmouseenter=show;item.onclick=show;});
         if($('#admin-check-all'))$('#admin-check-all').onchange=event=>{rows.forEach(row=>{if(event.target.checked&&!row.removed)checked.set(String(row.id),row);else checked.delete(String(row.id));});render();};
@@ -186,20 +263,45 @@ async function openAdminPanel() {
         on('[data-admin-live-side]',button=>button.onclick=()=>{liveSide=button.dataset.adminLiveSide;render();});
         on('[data-admin-live-open]',button=>button.onclick=()=>{section='listings';search='';filter='';query={id:button.dataset.adminLiveOpen};reset();load();});
         if($('#admin-live-theme'))$('#admin-live-theme').onclick=()=>{liveDark=!liveDark;try{localStorage.setItem('nakgo-admin-live-dark',liveDark?'1':'0');}catch{}render();};
-        if(section==='stats'&&tip>=0)showTip();
+        if(section==='stats'&&tip>=0)showTip();bindTools();
     }
     function kpis(){
-        // Üst kartlar yalnız arşiv ve istatistikte. Diğer sayfalarda aynı sayılar çiplerde ya da Genel Bakış'ta var.
-        if(section!=='archive'&&section!=='stats')return '';
+        // İlanlar sayfasında üst kartlar yok; durum çipleri sayıları zaten gösterir.
+        if(['listings','reports','security','health'].includes(section))return '';
         const s=stats||{},st=s.listing_states||{},t=s.totals||{},ty=s.user_types||{},month=(s.periods&&s.periods.month)||{};
         // Her kart: değer ve yüzde açıklaması.
         const tile=(label,value,note,tone)=>'<div class="adm-kpi '+tone+'"><span>'+label+'</span><b>'+value+'</b><small>'+note+'</small></div>';
+        const removed=Number(s.listings_removed)||0,dayChange=change(s.listings_today,s.yesterday);
         const sets={
+            overview:[['Aktif ilan',num(s.listings),pctText(pct(s.listings,st.all))+' kayıtlı ilanların','brand'],
+                ['Bugün eklenen',num(s.listings_today),dayChange===null?'dün kayıt yok':'Düne göre '+changeText(dayChange),'ok'],
+                ['Kullanıcı',num(s.users),pctText(pct(s.users_week,s.users))+' bu hafta yeni','accent'],
+                ['Kaldırılan / askıda',num(removed),pctText(pct(removed,st.all))+' ilanların · '+num(s.accounts_suspended)+' hesap askıda','bad']],
+            users:[['Toplam kullanıcı',num(s.users),pctText(pct(ty.carrier,s.users))+' taşıyıcı','brand'],['Bu hafta yeni',num(s.users_week),pctText(pct(s.users_week,s.users))+' toplamın','ok'],
+                ['Taşıyıcı',num(ty.carrier),pctText(pct(ty.owner,s.users))+' yük sahibi ('+num(ty.owner)+')','accent'],['Askıda',num(s.accounts_suspended),pctText(pct(s.accounts_suspended,s.users))+' kullanıcıların','bad']],
+            moderation:[['Son 30 gün',num(s.actions_month),'yönetici işlemi','brand'],['Kaldırılan ilan',num(s.listings_removed),pctText(pct(removed,st.all))+' ilanların','bad'],
+                ['Askıdaki hesap',num(s.accounts_suspended),pctText(pct(s.accounts_suspended,s.users))+' kullanıcıların','accent'],['Aktif ilan',num(s.listings),pctText(pct(s.listings,st.all))+' kayıtlı ilanların','ok']],
             archive:(r=>[['Arşivde',num(r.archived),'kişisel bilgisi temizlenmiş ilan','brand'],['30 gün içinde silinecek',num(r.purge_30),'1 yıllık süresi dolan','bad'],
                 ['Temizlik bekleyen',num(r.pending_cleanup),'bitişten 8 gün sonra temizlenir','accent'],['Yasal saklamada',num(r.held),'otomatik silinmez','mute']])(retention||{}),
             stats:[['Toplam ilan',num(t.listings),pctText(pct(month.listings,t.listings))+' son 30 günde','brand'],['Yük ilanı',num(t.loads),pctText(pct(t.loads,t.listings))+' tüm ilanların','ok'],
                 ['Boş araç ilanı',num(t.trucks),pctText(pct(t.trucks,t.listings))+' tüm ilanların','accent'],['Toplam kullanıcı',num(s.users),pctText(pct(month.users,s.users))+' son 30 günde katıldı','mute']]};
         return '<section class="adm-kpis" aria-label="Özet">'+sets[section].map(x=>tile(...x)).join('')+'</section>';
+    }
+    // Gün/Hafta/Ay özeti: sunucudaki sayılardan kural tabanlı metin (yapay zekâ değil).
+    function summaryCard(){
+        const p=stats&&stats.periods&&stats.periods[period];if(!p)return '';
+        const names={day:['Bugün','dün'],week:['Son 7 gün','önceki 7 gün'],month:['Son 30 gün','önceki 30 gün']}[period];
+        const c=change(p.listings,p.prev_listings),u=change(p.users,p.prev_users),routes=Array.isArray(p.routes)?p.routes:[];
+        const loadShare=pct(p.loads,p.listings);
+        const text=names[0]+' '+num(p.listings)+' ilan verildi'+(c===null?'':', '+names[1]+'e göre '+changeText(c))+'. '+
+            (Number(p.listings)>0?'İlanların '+pctText(loadShare)+' yük, '+pctText(pct(p.trucks,p.listings))+' boş araç. ':'')+
+            (routes[0]?'En yoğun hat '+esc(routes[0].route)+' ('+num(routes[0].count)+' ilan). ':'')+num(p.users)+' yeni kayıt.';
+        return '<section class="adm-card adm-period" aria-label="Dönem özeti"><div class="adm-card-head"><h2>Özet</h2><div class="adm-seg" role="group" aria-label="Dönem">'+
+            [['day','Gün'],['week','Hafta'],['month','Ay']].map(([k,l])=>'<button type="button" data-admin-period="'+k+'" aria-pressed="'+(period===k)+'">'+l+'</button>').join('')+'</div></div>'+
+            '<div class="adm-summary"><span>Otomatik özet</span><p>'+text+'</p></div>'+
+            '<div class="adm-grid"><div><span>İlan</span><b>'+num(p.listings)+'</b><small>'+changeText(c)+'</small></div><div><span>Yeni kayıt</span><b>'+num(p.users)+'</b><small>'+changeText(u)+'</small></div>'+
+            '<div><span>Yük</span><b>'+num(p.loads)+'</b><small>'+pctText(loadShare)+'</small></div><div><span>Boş araç</span><b>'+num(p.trucks)+'</b><small>'+pctText(pct(p.trucks,p.listings))+'</small></div></div>'+
+            (routes.length?'<h4>En yoğun hatlar</h4><ol class="adm-routes">'+routes.map(r=>'<li><span>'+esc(r.route)+'</span><b>'+num(r.count)+'</b></li>').join('')+'</ol>':'')+'</section>';
     }
     // Genel Bakış: önce dikkat gerektirenler (sunucudaki gerçek sayılar), sonra birkaç temel sayı. Sağlık bilgisi
     // alınamadıysa uyarılar "bilinmiyor" görünür; sorun yokmuş gibi gösterilmez.
@@ -222,10 +324,9 @@ async function openAdminPanel() {
             if(Number(h.held))items.push(item('mute',num(h.held)+' ilan yasal saklamada','archive','hold','Arşivde gör'));
         }
         if(Number(s.accounts_suspended))items.push(item('mute',num(s.accounts_suspended)+' hesap askıda','users','suspended','Kullanıcılara git'));
-        const basics=[['Yayında ilan',num(s.listings)],['Bugün eklenen',num(s.listings_today)],['Kullanıcı',num(s.users)],['Kaldırılan ilan',num(s.listings_removed)]];
         return '<section class="adm-card adm-attn" aria-label="Dikkat gerektirenler"><div class="adm-card-head"><h2>Dikkat gerektirenler</h2></div>'+
             (items.length?'<ul class="adm-attn-list">'+items.join('')+'</ul>':'<p class="adm-note">Bekleyen iş ya da uyarı yok.</p>')+
-            '<h4>Şu an</h4><div class="adm-grid">'+basics.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div></section>';
+            '</section>';
     }
     function chips(){
         const st=(stats&&stats.listing_states)||{},ty=(stats&&stats.user_types)||{},vu=(stats&&stats.vehicle_users)||{};
@@ -260,12 +361,12 @@ async function openAdminPanel() {
         const open=' data-admin-open="'+index+'"',on=selected===index?' on':'';
         const view='<button class="adm-link" type="button" data-admin-open="'+index+'">Görüntüle</button>';
         if(section==='users'){
-            const act=row.protected?'<span class="adm-note">Korumalı</span>':row.deleted_at?'<span class="adm-note">Silindi</span>':row.banned?'<span class="adm-note">Engelli</span>':'<button class="adm-act" type="button" data-admin-action="'+index+'">'+(row.suspended?'Askıyı kaldır':'Faaliyetleri askıya al')+'</button>';
+            const act=row.limited?'<span class="adm-note">Engel var</span>':row.protected?'<span class="adm-note">Korumalı</span>':row.deleted_at?'<span class="adm-note">Silindi</span>':row.banned?'<span class="adm-note">Engelli</span>':'<button class="adm-act" type="button" data-admin-action="'+index+'">'+(row.suspended?'Askıyı kaldır':'Faaliyetleri askıya al')+'</button>';
             const status=pill(...userState(row));
             return '<div class="adm-row'+on+'"'+open+'><b class="c-main">'+esc(row.display_name||'İsimsiz hesap')+'</b><span>'+esc(row.city||'—')+'</span><span>'+typeText(row.account_type)+(Array.isArray(row.vehicles)&&row.vehicles.length?' <small>'+esc(row.vehicles.join(', '))+'</small>':'')+'</span><span>'+day(row.created_at)+'</span><span class="c-num">'+num(row.listings)+' ilan</span><span>'+status+'</span><span class="c-act">'+act+view+'</span></div>';
         }
         if(section==='archive'){
-            return '<div class="adm-row'+on+'"'+open+'><b class="c-main">#'+esc(String(row.id))+(row.hold?' '+pill('Yasal saklama','warn'):'')+'</b><span>'+place(row.from_city,row.from_district)+'</span><span>→ '+place(row.to_city,row.to_district)+'</span><span>'+esc(row.vehicle||'—')+' <small>'+kindText(row.kind)+'</small></span><span>'+day(row.redacted_at)+'</span><span>'+(row.hold?'Silinmez':day(row.purge_at))+'</span><span class="c-act">'+view+'</span></div>';
+            return '<div class="adm-row'+on+'"'+open+'><b class="c-main">#'+esc(String(row.id))+sourceLogo(row)+(row.hold?' '+pill('Yasal saklama','warn'):'')+'</b><span>'+place(row.from_city,row.from_district)+'</span><span>→ '+place(row.to_city,row.to_district)+'</span><span>'+esc(row.vehicle||'—')+' <small>'+kindText(row.kind)+'</small></span><span>'+day(row.redacted_at)+'</span><span>'+(row.hold?'Silinmez':day(row.purge_at))+'</span><span class="c-act">'+view+'</span></div>';
         }
         if(section==='security'){
             return '<div class="adm-row'+on+'"'+open+'><b class="c-main">'+esc(eventText[row.kind]||row.kind)+'</b><span>'+esc(row.display_name||'Silinmiş ya da isimsiz hesap')+'</span><span>'+date(row.at)+'</span><span class="c-act">'+view+'</span></div>';
@@ -280,7 +381,7 @@ async function openAdminPanel() {
         const act='<button class="adm-act" type="button" data-admin-action="'+index+'">'+(row.removed?'Kaldırma engelini aç':'İlanı yayından kaldır')+'</button>';
         const box=section==='listings'&&!row.removed?'<input type="checkbox" class="adm-check" data-admin-check="'+index+'" aria-label="İlan #'+esc(String(row.id))+' seç"'+(checked.has(String(row.id))?' checked':'')+'>':'';
         const owner=row.owner_name||row.owner_label;
-        return '<div class="adm-row'+on+'"'+open+'><b class="c-main">'+box+'#'+esc(String(row.id))+(owner?' <small>'+esc(owner)+'</small>':'')+'</b><span>'+place(row.from_city,row.from_district)+'</span><span>→ '+place(row.to_city,row.to_district)+'</span><span>'+esc(row.vehicle||'—')+' <small>'+kindText(row.kind)+'</small></span><span>'+pill(label,tone)+'</span><span>'+date(row.created_at)+'</span><span class="c-act">'+act+view+'</span></div>';
+        return '<div class="adm-row'+on+'"'+open+'><b class="c-main">'+box+'#'+esc(String(row.id))+sourceLogo(row)+(owner?' <small>'+esc(owner)+'</small>':'')+'</b><span>'+place(row.from_city,row.from_district)+'</span><span>→ '+place(row.to_city,row.to_district)+'</span><span>'+esc(row.vehicle||'—')+' <small>'+kindText(row.kind)+'</small></span><span>'+pill(label,tone)+'</span><span>'+date(row.created_at)+'</span><span class="c-act">'+act+view+'</span></div>';
     }
     const heads={listings:['İlan','Çıkış','Varış','Araç · tür','Durum','Oluşturma',''],overview:['İlan','Çıkış','Varış','Araç · tür','Durum','Oluşturma',''],users:['Ad','Şehir','Tür','Kayıt','İlan','Durum',''],archive:['İlan','Çıkış','Varış','Araç · tür','Temizlendi','Silinecek',''],moderation:['İşlem','Hedef','Gerekçe','Yönetici','Tarih',''],
         security:['Olay','Hesap','Saat',''],reports:['Şikâyet','Sebep','İlan','Durum','Tarih','']};
@@ -342,20 +443,20 @@ async function openAdminPanel() {
             if(row.is_self)act='<p class="adm-note">Bu senin hesabın. Kendi hesabında işlem yapılamaz.</p>';
             else if(row.owner)act='<p class="adm-note">Ana yönetici hesabı korumalıdır.</p>';
             else if(row.deleted_at)act='<p class="adm-note">Hesap silindi. Kalan kayıt '+day(plus(row.deleted_at,365))+' tarihinde tamamen silinir.</p>';
-            else if(row.protected)act='<p class="adm-note">Yönetici hesabı. Engellemek veya silmek için önce yöneticiliği al.</p>'+btn('revoke_admin','Yöneticiliği al','danger');
+            else if(row.limited)act='';else if(row.protected)act='<p class="adm-note">Yönetici hesabı. Engellemek veya silmek için önce yöneticiliği al.</p>'+btn('revoke_admin','Yöneticiliği al','danger');
             else act=(row.banned?'':'<button class="btn adm-detail-act" type="button" data-admin-action="'+index+'">'+(row.suspended?'Askıyı kaldır':'Faaliyetleri askıya al')+'</button>')+
                 '<div class="adm-factions">'+btn(row.banned?'unban':'ban',row.banned?'Engeli kaldır':'Kalıcı engelle',row.banned?'':'danger')+
                 (!row.banned&&!row.suspended&&row.verified!==false?btn('grant_admin','Yönetici yap','primary'):'')+btn('delete','Hesabı sil','danger')+'</div>';
-            const summary=row.owner?'Ana yönetici. Tüm yetkiler açık; kimse bu hesabı değiştiremez.':row.protected?'Yönetici. Tüm panel yetkileri açık.':row.deleted_at?'Hesap '+day(row.deleted_at)+' tarihinde silindi; kişisel bilgiler temizlendi.':
+            const summary=row.limited?'Faaliyet engeli var. Süre ve kaldırma için geçmişi aç.':row.owner?'Ana yönetici. Tüm yetkiler açık; kimse bu hesabı değiştiremez.':row.protected?'Yönetici. Tüm panel yetkileri açık.':row.deleted_at?'Hesap '+day(row.deleted_at)+' tarihinde silindi; kişisel bilgiler temizlendi.':
                 row.banned?'Kalıcı engelli: giriş yapamaz, ilan veremez.':row.suspended?'Faaliyetleri askıda: yeni ilan veremez. Hesabına giriş yapabilir.':'Hesap aktif. '+num(row.listings)+' ilanı var.';
             return back+'<div class="adm-d-head"><h3>'+esc(row.display_name||'İsimsiz hesap')+' '+pill(...userState(row))+'</h3><p>'+esc(row.city||'Şehir yok')+' · '+typeText(row.account_type)+'</p></div><div class="adm-summary"><span>Durum özeti</span><p>'+summary+'</p></div>'+
-                '<h4>Hesap bilgileri</h4>'+grid([['Kayıt',day(row.created_at)],['İlan sayısı',num(row.listings)],['Tür',typeText(row.account_type)],['Araç (ilanlarından)',Array.isArray(row.vehicles)&&row.vehicles.length?esc(row.vehicles.join(', ')):'—']])+(row.reason?'<h4>Son gerekçe</h4><p class="adm-reason">'+esc(row.reason)+'</p>':'')+'<div class="adm-d-act">'+act+'</div>';
+                toolBtn('history','Geçmiş ve faaliyet engeli')+'<h4>Hesap bilgileri</h4>'+grid([['Kayıt',day(row.created_at)],['İlan sayısı',num(row.listings)],['Tür',typeText(row.account_type)],['Araç (ilanlarından)',Array.isArray(row.vehicles)&&row.vehicles.length?esc(row.vehicles.join(', ')):'—']])+(row.reason?'<h4>Son gerekçe</h4><p class="adm-reason">'+esc(row.reason)+'</p>':'')+'<div class="adm-d-act">'+act+'</div>';
         }
         if(section==='archive'){
             const ended=row.updated_at&&row.expires_at?(Date.parse(row.updated_at)<Date.parse(row.expires_at)?row.updated_at:row.expires_at):row.expires_at;
             const act='<button class="btn adm-detail-act" type="button" data-admin-do="'+(row.hold?'release':'hold')+'" data-admin-index="'+index+'">'+(row.hold?'Yasal saklamayı kaldır':'Yasal saklamaya al')+'</button>';
             loadHistory(String(row.id));
-            return back+'<div class="adm-d-head"><h3>İlan #'+esc(String(row.id))+' '+pill(row.hold?'Yasal saklama':'Arşiv',row.hold?'warn':'mute')+'</h3><p class="adm-sign">'+place(row.from_city,row.from_district)+' → '+place(row.to_city,row.to_district)+'</p></div>'+
+            return back+'<div class="adm-d-head"><h3>İlan #'+esc(String(row.id))+sourceLogo(row)+' '+pill(row.hold?'Yasal saklama':'Arşiv',row.hold?'warn':'mute')+'</h3><p class="adm-sign">'+place(row.from_city,row.from_district)+' → '+place(row.to_city,row.to_district)+'</p></div>'+
                 '<div class="adm-summary"><span>Saklama durumu</span><p>'+(row.hold?'Yasal saklamada: kaldırılana kadar otomatik silinmez.':'Kişisel bilgiler temizlendi. Kayıt '+day(row.purge_at)+' tarihinde otomatik silinir.')+'</p></div>'+
                 '<h4>İlan bilgileri</h4>'+grid([['Tür',kindText(row.kind)],['Araç',esc(row.vehicle||'—')],['Kasa',esc(row.body||'—')],['Yönetici kararı',num(row.decisions)]])+(row.hold_reason?'<h4>Saklama gerekçesi</h4><p class="adm-reason">'+esc(row.hold_reason)+'</p>':'')+
                 '<h4>Zaman çizelgesi</h4>'+timeline([['Oluşturuldu',date(row.created_at),'done'],['Yayın bitti',date(ended),'done'],['Kişisel bilgiler temizlendi',date(row.redacted_at),'done'],['Kayıt silinir',row.hold?'Yasal saklamada':day(row.purge_at),'']])+
@@ -398,10 +499,10 @@ async function openAdminPanel() {
         const ownerLink=row.owner_id?'<button class="adm-btn" type="button" data-admin-owner="'+esc(String(row.owner_id))+'">İlan sahibine git</button>':'';
         const id=String(row.id);loadHistory(id);
         const holdBtn='<button class="adm-btn" type="button" data-admin-do="'+(row.hold?'release':'hold')+'" data-admin-index="'+index+'">'+(row.hold?'Yasal saklamayı kaldır':'Yasal saklamaya al')+'</button>';
-        return back+'<div class="adm-d-head"><h3>İlan #'+esc(id)+' '+pill(label,tone)+'</h3><p class="adm-sign">'+place(row.from_city,row.from_district)+' → '+place(row.to_city,row.to_district)+'</p></div>'+
+        return back+'<div class="adm-d-head"><h3>İlan #'+esc(id)+sourceLogo(row)+' '+pill(label,tone)+'</h3><p class="adm-sign">'+place(row.from_city,row.from_district)+' → '+place(row.to_city,row.to_district)+'</p></div>'+
             '<div class="adm-summary"><span>Durum özeti</span><p>'+summary+'</p></div><h4>İlan bilgileri</h4>'+
             grid([['Tür',kindText(row.kind)],['Araç',esc(row.vehicle||'—')],['Kasa',esc(row.body||'—')],['Sahibi',esc(ownerName||'—')],['Yükleme',esc(row.loading_text||'—')],['Yük',esc(row.cargo||'—')],['Oluşturma',date(row.created_at)],['Yayın bitişi',date(row.expires_at)]])+
-            '<h4>Zaman çizelgesi</h4>'+timeline(steps)+'<h4>İşlem geçmişi</h4>'+historyHTML(id)+'<div class="adm-d-act">'+act+ownerLink+holdBtn+'</div>';
+            '<h4>Zaman çizelgesi</h4>'+timeline(steps)+'<h4>İşlem geçmişi</h4>'+historyHTML(id)+'<div class="adm-d-act">'+act+ownerLink+holdBtn+(!row.removed&&row.status==='active'&&row.source!=='whatsapp'?toolBtn('listing','İlanı düzenle'):'')+'</div>';
     }
     // Sıralama listesi: ad, sayı ve en yükseğe göre oranlı çubuk.
     function rank(items,unit){return Array.isArray(items)&&items.length?'<ol class="adm-rank">'+items.map(x=>{const top=Math.max(1,...items.map(y=>Number(y.count)||0));return '<li><span>'+esc(x.name||'—')+'</span><b>'+num(x.count)+' '+unit+'</b><i aria-hidden="true"><em data-w="'+Math.round((Number(x.count)||0)/top*100)+'"></em></i></li>';}).join('')+'</ol>':'<p class="adm-empty">Bu aralıkta kayıt yok.</p>';}
@@ -523,7 +624,7 @@ async function openAdminPanel() {
             '<section class="adm-card"><div class="adm-card-head"><h2>En çok gidilen iller</h2><small>Bugün</small></div>'+rank(top(L.to_cities),'ilan')+'</section>';
         const recent=Array.isArray(L.recent)?L.recent:[];
         const feed='<section class="adm-card"><div class="adm-card-head"><h2>Son ilanlar</h2><small>Son 24 saat · en yeni üstte</small></div>'+(recent.length?'<ol class="adm-feed">'+recent.map(r=>
-            '<li><span class="t">'+esc(ago(r.created_at))+'</span>'+pill(kindText(r.kind),r.kind==='load'?'ok':'brand')+'<b>'+esc(r.from_city||'?')+' → '+esc(r.to_city||'?')+'</b><small>'+esc(r.vehicle||'')+'</small><button class="adm-link" type="button" data-admin-live-open="'+esc(String(r.id))+'">#'+esc(String(r.id))+'</button></li>').join('')+'</ol>':'<p class="adm-empty">Son 24 saatte ilan yok.</p>')+'</section>';
+            '<li><span class="t">'+esc(ago(r.created_at))+'</span>'+pill(kindText(r.kind),r.kind==='load'?'ok':'brand')+'<b>'+esc(r.from_city||'?')+' → '+esc(r.to_city||'?')+'</b><small>'+esc(r.vehicle||'')+'</small><button class="adm-link" type="button" data-admin-live-open="'+esc(String(r.id))+'">#'+esc(String(r.id))+sourceLogo(r)+'</button></li>').join('')+'</ol>':'<p class="adm-empty">Son 24 saatte ilan yok.</p>')+'</section>';
         return head+kpis+charts+map+'<div class="adm-duo adm-live-bottom">'+feed+'<div class="adm-live-ranks">'+ranks+'</div></div>';
     }
     function scheduleLive(){
@@ -533,6 +634,7 @@ async function openAdminPanel() {
     }
     function render(){
         if(!valid())return;
+        if(['operations','privacy','history','listing','settings','case'].includes(section))return toolsView();
         if(section==='live'){frame(liveHTML(),true);return;}
         if(section==='stats'){frame(kpis()+'<div class="adm-main">'+statsCard()+'</div>',true);return;}
         if(section==='health'){frame(healthHTML(),true);return;}
@@ -541,13 +643,13 @@ async function openAdminPanel() {
         let side='';
         if(panel&&panel.mode==='confirm')side=panel.html;
         else if(row&&(panel||wide))side=detail(row,selected);
-        // Genel Bakış'ta uyarılar listenin üstünde, tam genişlikte: bekleyen işler ilk bakışta görünür.
-        const detailHTML=side?'<aside class="adm-detail'+(panel?' open':'')+'" aria-label="Kayıt ayrıntısı">'+side+'</aside>':'';
-        frame(kpis()+(section==='overview'?attentionCard():'')+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side?' has-detail':'')+'">'+listCard()+detailHTML+'</div>',true);
+        const summary=section==='overview'?summaryCard():'',detailHTML=side?'<aside class="adm-detail'+(panel?' open':'')+'" aria-label="Kayıt ayrıntısı">'+side+'</aside>':'';
+        frame(kpis()+(section==='overview'?attentionCard():'')+(section==='archive'?retentionCard():'')+'<div class="adm-main'+(side||summary?' has-detail':'')+'">'+listCard()+(summary?'<div class="adm-side">'+summary+detailHTML+'</div>':detailHTML)+'</div>',true);
     }
     function statsQuery(){return range.days?{from:addDays(isoToday(),-(range.days-1)),to:isoToday()}:{from:range.from,to:range.to||isoToday()};}
     async function load(){
         const ticket=++request;
+        if(['operations','privacy','history','listing','settings','case'].includes(section))return loadTools(ticket);
         if(section==='live'){
             if(!live)frame('<h1>Yönetici paneli</h1><p role="status">Canlı veriler yükleniyor…</p>');
             try{const r=await nakgoAuth.adminLive(liveKind);if(!valid()||ticket!==request)return;live=r&&typeof r==='object'&&!Array.isArray(r)?r:{};liveStale=false;render();}
@@ -578,6 +680,15 @@ async function openAdminPanel() {
             stats=overview&&typeof overview==='object'?overview:{};
             insights=extra&&typeof extra==='object'?extra:null;
             const all=Array.isArray(list)?list:[];
+            if(['listings','overview','archive'].includes(section)&&all.some(row=>row.source===undefined)){
+                try {
+                    const ids=await toolsRPC('sources',{ids:all.map(row=>row.id)});
+                    if(!valid()||ticket!==request)return;
+                    if(Array.isArray(ids))for(const row of all)if(ids.includes(row.id))row.source='whatsapp';
+                } catch(_) {
+                    if(!valid()||ticket!==request)return;
+                }
+            }
             rows=section==='stats'?all:all.slice(0,20);more=section!=='stats'&&all.length>20;
             if(selected>=rows.length)selected=0;
             history.clear();

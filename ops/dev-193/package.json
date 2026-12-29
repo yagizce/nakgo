@@ -1,0 +1,7 @@
+{
+  "name": "nakgo-dev-193-tests",
+  "private": true,
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
