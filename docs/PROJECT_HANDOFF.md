@@ -7,6 +7,26 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ## 1. Güncel durum ve tamamlanan kabul
 
+### Birleşik yayın hazırlığı
+
+#196, #197, #201 ve #202 aynı inceleme paketinde. Android, sahip işlemleri için
+mevcut RPC'leri kullanır. İlanlarım v1 istemcisi v0 ile aynı alanları gösterir.
+[Android imzalama](android-play.md) ve [hesap silme](../ops/account-deletion-dev/README.md)
+hazırlıkları DEV içindir. Otomatik karartma, Meta, mağaza yayını ve canlı geçiş kapalı kalır.
+
+### PR #196 veri kaynakları
+
+[PR #196](https://github.com/yagizce/nakgo/pull/196) KVKK yönetici kuyruğunu ve
+WhatsApp veri kaynağını içerir. DEV’de sentetik başvuru izolasyonu, yönetici
+kararı, kaynak tekrarının engellenmesi ve izinli altı saatlik yayın sınandı.
+Migration sırası ve açılış koşulları [DEV çalışma notunda](../ops/dev-193/README.md).
+Meta bağlantısı, ham WhatsApp verisinin saklama kuralı ve Production yedek
+provası yayından önce tamamlanacak. Hesap silme bu KVKK iş akışında kapalıdır.
+
+Android DEV dalında [derleme ve test](mobile.md) adımları bulunuyor.
+`com.nakgo.app.dev` test imzalıdır. Mağaza derlemesi kapalıdır.
+Android EPDK bağlantısı emülatörde denendi. Bu sürümün fiziksel cihaz kabulü bekliyor.
+
 ### 16 Kasım 2026 güncellemesi (ilan ekranı tasarımı)
 
 | Konu | 16 Kasım 2026 durumu |

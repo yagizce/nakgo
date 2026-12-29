@@ -12,3 +12,13 @@ docs/CODEMAP.md
 public
 .env
 .env.*
+
+# Android signing material and local distribution artifacts
+*.p12
+*.pfx
+*.jks
+*.keystore
+upload.pem
+*.apk
+*.apks
+*.aab

@@ -2,6 +2,10 @@
   "version": "v0",
   "description": "Mevcut web istemcisinin (src/js/cloud.js) Supabase'e doğrudan kullandığı yüzey. Bu sözleşme bozulursa yayındaki eski istemciler bozulur. Değişiklik yalnız geriye uyumlu (yeni isteğe bağlı argüman, yeni alan) olabilir; kaldırma/yeniden adlandırma v1 ile ve eski istemciler emekliye ayrıldıktan sonra yapılır.",
   "rpc": {
+    "nakgo_app_settings": {"args": [], "returns": "jsonb", "roles": ["anon", "authenticated"]},
+    "nakgo_admin_tools": {"args": [["p_op", "text"], ["p_data", "jsonb"]], "returns": "jsonb", "roles": ["authenticated"]},
+    "nakgo_my_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "jsonb", "roles": ["authenticated"]},
+    "nakgo_listing_set_active": {"args": [["p_id", "bigint"], ["p_active", "boolean"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_public_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone)", "roles": ["anon", "authenticated"]},
     "nakgo_listing_contact": {"args": [["p_id", "bigint"], ["p_channel", "text", "optional"]], "returns": "text", "roles": ["authenticated"]},
     "nakgo_set_favorite": {"args": [["p_listing_id", "bigint"], ["p_saved", "boolean"]], "returns": "jsonb", "shape": ["listing_id", "saved"], "roles": ["authenticated"]},
@@ -33,7 +37,7 @@
     "listing_favorites": {"select": ["listing_id"], "embeds": {"listing": "listings"}, "forbidden": {"insert": ["*"], "update": ["*"], "delete": ["*"]}},
     "route_alerts": {"select": ["id", "kind", "from_city", "to_city", "vehicle", "body", "active", "seen_at", "created_at"], "forbidden": {"insert": ["*"], "update": ["*"], "delete": ["*"]}}
   },
-  "anon": {"tables": "none", "rpc": ["nakgo_public_listings"]},
+  "anon": {"tables": "none", "rpc": ["nakgo_public_listings", "nakgo_app_settings"]},
   "internal_execute": {
     "nakgo_listing_items_valid(items jsonb)": {"roles": ["authenticated"], "why": "listings CHECK kısıtı ekleyen kullanıcının yetkisiyle çalışır"},
     "private.document_account_verified()": {"roles": ["authenticated"], "why": "eski taşıyıcı belge tablolarının RLS politikaları"},
@@ -41,6 +45,21 @@
     "private.is_document_reviewer()": {"roles": ["authenticated"], "why": "eski taşıyıcı belge tablolarının RLS politikaları"}
   },
   "migration_execute": {
+    "20261222105603_privacy_data_source.sql": {
+      "why": "Yetkili tek yönetici ve privacy_cases koşulu fonksiyon içinde kontrol edilir.",
+      "functions": {
+        "nakgo_privacy_request(p_kind text)": {"roles": ["authenticated"]},
+        "nakgo_privacy_requests()": {"roles": ["authenticated"]},
+        "nakgo_privacy_queue()": {"roles": ["authenticated"]},
+        "nakgo_privacy_resolve(p_id bigint, p_revision integer, p_status text, p_result text)": {"roles": ["authenticated"]}
+      }
+    },
+    "20261222105606_whatsapp_data_source.sql": {
+      "why": "Yayın izni kaydı yalnız yetkili tek yönetici tarafından yönetilir.",
+      "functions": {
+        "nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean)": {"roles": ["authenticated"]}
+      }
+    },
     "20261126000000_listing_owner_blocks.sql": {
       "why": "Engeller doğrulanmış hesapla yönetilir. RLS yardımcı fonksiyonu yalnız oturum sahibinin engelini denetler.",
       "functions": {
