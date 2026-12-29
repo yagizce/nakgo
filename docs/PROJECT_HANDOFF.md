@@ -7,6 +7,10 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ## 1. Güncel durum ve tamamlanan kabul
 
+Android DEV dalında [derleme ve test](mobile.md) adımları bulunuyor.
+`com.nakgo.app.dev` test imzalıdır. Mağaza derlemesi kapalıdır.
+Android EPDK bağlantısı emülatörde denendi. Bu sürümün fiziksel cihaz kabulü bekliyor.
+
 ### 16 Kasım 2026 güncellemesi (ilan ekranı tasarımı)
 
 | Konu | 16 Kasım 2026 durumu |
