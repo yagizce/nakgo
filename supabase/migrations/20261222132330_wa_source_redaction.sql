@@ -30,7 +30,7 @@ begin
 
  update private.wa_sources set sender=null,original_text=null,state='purged' where id=source.id;
  update private.wa_drafts set fields='{}',issues='[]',status='purged'
- where source_id=source.id and status<>'purged';
+ where source_id=source.id and (status<>'purged' or fields<>'{}'::jsonb or issues<>'[]'::jsonb);
  get diagnostics count_drafts=row_count;
  insert into private.wa_source_redaction_events(source_id,draft_count) values(source.id,count_drafts);
  return true;

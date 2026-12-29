@@ -809,7 +809,7 @@ function private.viewer_blocks_listing_owner(p_owner uuid) returns boolean defin
 function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=438f3ebf24416c939a0284391af140c2
 function private.wa_listing_guard() returns trigger definer vol=v cfg=search_path="" body=b917be6cfee53bc96ef56ac1579340e4
 function private.wa_normalize_phone(raw text) returns text invoker vol=i cfg=search_path="" body=79dd0628cbe1d452a24ecfdf3469d74f
-function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=aa612e898cd3f9e1a94b6c364e28a56b
+function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=62758382021fcb19cebf394039e289f8
 function private.wa_safe_note(raw text) returns text invoker vol=i cfg=search_path="" body=bfa468f9514ddaeb330b270b507016b4
 function public.nakgo_admin_live(p_kind text) returns jsonb definer vol=s cfg=search_path="" body=3e701ba4a3b8e7c04a8046116a4369a5
 function public.nakgo_admin_moderate(p_kind text, p_target text, p_action text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="";lock_timeout=5s body=7e3d50c4eb227d58ad1c6d8902301104
