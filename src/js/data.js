@@ -100,7 +100,53 @@ function fuelEstimate(values) {
     return [distance,litres,fuel,extras,total].every(v=>Number.isFinite(v)&&v<=Number.MAX_SAFE_INTEGER) ? {distance,litres,fuel,extras,total} : null;
 }
 const listingDistance = x => Number.isFinite(+x.km) && +x.km > 0 ? +x.km : dist(x.from,x.to) || 0;
-// Varsayılan litre fiyatıyla tutar gösterilmez: kullanıcının kendi fiyatı (calc.own), yoksa çıkış ilinin EPDK fiyatı.
+let appSettings={announcement:'',maintenance:false,fuel:null};
+function calculatorPrice(){return calc.own && calc.fuel > 0 ? calc.fuel : (appSettings.fuel ?? calc.fuel);}
+function showAppSettingsNotice(){
+ const main=document.getElementById('main');
+ if(!main)return;
+ main.querySelector('#app-settings-notice')?.remove();
+ if(!['list','post','own'].includes(main.dataset.screen))return;
+ const text=[appSettings.maintenance?'Bakım nedeniyle yeni ilan yayını geçici olarak durduruldu.':'',appSettings.announcement].filter(Boolean).join(' · ');
+ if(text){
+  const notice=document.createElement('p');
+  notice.id='app-settings-notice';notice.className='demo-note';notice.setAttribute('role','status');
+  notice.textContent=text;main.prepend(notice);
+ }
+ const button=main.querySelector('#go');
+ if(button){
+  if(appSettings.maintenance&&!button.disabled){button.disabled=true;button.dataset.paused='1';}
+  else if(!appSettings.maintenance&&button.dataset.paused){delete button.dataset.paused;button.disabled=false;}
+ }
+}
+function startAppSettings(readSettings){
+ let busy=false;
+ async function refresh(){
+  if(busy||document.hidden)return;
+  busy=true;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{
+   const {data:s,error}=await readSettings(controller.signal);
+   if(error||!s||typeof s.announcement!=='string'||typeof s.maintenance!=='boolean'||(s.fuel!==null&&!(Number.isFinite(s.fuel)&&s.fuel>0&&s.fuel<=9999)))return;
+   const before=appSettings.fuel;
+   appSettings=s;
+   if(before!==appSettings.fuel){
+    document.querySelectorAll(".card-km[data-from]").forEach(el=>{
+     el.textContent=cardDistance({from:el.dataset.from,km:+el.dataset.dist});
+    });
+    if(detailRoute)paintFuelDetail(detailRoute.city);
+   }
+   showAppSettingsNotice();
+  }finally{clearTimeout(timer);busy=false;}
+ }
+ const sync=()=>refresh().catch(()=>{});
+ sync();window.setInterval(sync,60000);
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('online',sync);
+ window.addEventListener('focus',sync);
+}
+
+// Kullanıcı fiyatı, ardından panel fiyatı, ikisi de yoksa çıkış ilinin EPDK fiyatı.
 const liveFuel = {};
 const netFuel = price => price * (1 - (calc.disc || 0) / 100);
 function liveFuelPrice(city) {
@@ -117,6 +163,7 @@ function liveFuelPrice(city) {
 }
 function fuelRate(city) {
     if (calc.own && calc.fuel > 0) return {price:netFuel(calc.fuel), date:""};
+    if (appSettings.fuel !== null) return {price:netFuel(appSettings.fuel), date:"", panel:true};
     const live = liveFuelPrice(city);
     return live ? {price:netFuel(live.price), date:live.date} : null;
 }

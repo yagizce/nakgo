@@ -93,8 +93,10 @@ let detailRoute = null;
 function paintFuelDetail(city) {
     const rows = [...document.querySelectorAll("#sheetBody .kv")], label = row => row.firstElementChild.textContent;
     const distance = rows.find(row => label(row) === "Tahmini mesafe");
-    if (detailRoute?.city === city && distance && !rows.some(row => label(row) === "Tahmini mazot"))
+    if (detailRoute?.city === city && distance) {
+        rows.filter(row => ["Tahmini mazot", "Tek yön hesabı"].includes(label(row))).forEach(row => row.remove());
         distance.insertAdjacentHTML("afterend", kv(routeCosts(detailRoute.km, city).slice(1)));
+    }
 }
 function routeCosts(km, city) {
     detailRoute = {km, city};
@@ -102,7 +104,7 @@ function routeCosts(km, city) {
     const cost = routeFuel(km, city);
     if (cost) {
         const rate = fuelRate(city);
-        const source = rate.date ? " · " + rate.date.slice(8, 10) + "." + rate.date.slice(5, 7) + " EPDK fiyatı" : "";
+        const source = rate.panel ? " · Panel fiyatı" : rate.date ? " · " + rate.date.slice(8, 10) + "." + rate.date.slice(5, 7) + " EPDK fiyatı" : "";
         rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons + " L/100 km · " + rate.price.toLocaleString("tr-TR", {maximumFractionDigits:2}) + " ₺/L" + source + (calc.disc ? " · %" + calc.disc + " indirimli" : ""))]);
     }
     return rows;
