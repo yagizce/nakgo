@@ -29,6 +29,12 @@ android {
             signingConfig signingConfigs.debug
             matchingFallbacks = ['debug']
         }
+        // Unsigned DEV bundle for an offline upload-signature rehearsal only.
+        playRehearsal {
+            initWith fieldTest
+            applicationIdSuffix ".dev"
+            signingConfig null
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
