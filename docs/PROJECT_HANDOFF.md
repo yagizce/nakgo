@@ -7,6 +7,15 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ## 1. Güncel durum ve tamamlanan kabul
 
+### PR #196 veri kaynakları
+
+[PR #196](https://github.com/yagizce/nakgo/pull/196) KVKK yönetici kuyruğunu ve
+WhatsApp veri kaynağını içerir. DEV’de sentetik başvuru izolasyonu, yönetici
+kararı, kaynak tekrarının engellenmesi ve izinli altı saatlik yayın sınandı.
+Migration sırası ve açılış koşulları [DEV çalışma notunda](../ops/dev-193/README.md).
+Meta bağlantısı, ham WhatsApp verisinin saklama kuralı ve Production yedek
+provası yayından önce tamamlanacak. Hesap silme bu KVKK iş akışında kapalıdır.
+
 ### 16 Kasım 2026 güncellemesi (ilan ekranı tasarımı)
 
 | Konu | 16 Kasım 2026 durumu |
