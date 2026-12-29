@@ -49,7 +49,6 @@ function openLoad(id, shared = null) {
     track("v", id);
     const km = listingDistance(l);
     const unavailable = !availableListing(l);
-    const kv = rows => rows.map(([a, b]) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`).join("");
     $("#sheetBody").innerHTML = `<div class="load-detail">
       <div class="detail-top"><span>Yük ilanı <span class="detail-id">#${esc(l.id)}</span></span><button class="chip detail-close" id="close" aria-label="İlan detayını kapat">Kapat <span aria-hidden="true">×</span></button></div>
       <div class="detail-scroll" tabindex="0" aria-label="İlan bilgileri">
@@ -57,7 +56,7 @@ function openLoad(id, shared = null) {
         ${!cloud && !nakgoMarket.locked() ? '<p class="demo-note"><b>Demo modu</b> · Bu ekrandaki örnek ilanlar ve talepler deneme amaçlıdır.</p>' : ""}
         ${detailPhotoHTML(l)}
         <section class="detail-group"><h2>Yük bilgileri</h2>${kv([["Yük türü", esc(l.cargo)], ["Tonaj", l.ton == null ? "Belirtilmedi" : esc(l.ton) + " ton"], ...(Array.isArray(l.items) && l.items.length ? [["Kalemler", itemsTxt(l)]] : []), ["Yükleme tarihi", esc(dateLabel(l))], ...(postedAt(l,true) ? [["İlan yayın zamanı", esc(postedAt(l,true))]] : [])])}${l.note ? `<p class="detail-note">${esc(l.note)}</p>` : ""}</section>
-        <section class="detail-group"><h2>Taşıma bilgileri</h2>${kv([["Araç / kasa", esc(l.veh + " · " + (l.body || "Belirtilmedi"))], ...routeCosts(km)])}<p class="estimate-note">Taşıma koşullarını yük sahibiyle telefonda veya WhatsApp'ta görüşebilirsin.</p></section>
+        <section class="detail-group"><h2>Taşıma bilgileri</h2>${kv([["Araç / kasa", esc(l.veh + " · " + (l.body || "Belirtilmedi"))], ...routeCosts(km, l.from)])}<p class="estimate-note">Taşıma koşullarını yük sahibiyle telefonda veya WhatsApp'ta görüşebilirsin.</p></section>
         <section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(l.from, l.to)}</section>
         <section class="detail-group"><h2>Yük sahibi</h2><div class="owner-summary"><span class="owner-avatar" aria-hidden="true">${esc(String(l.owner || (l.uid ? nm(l.uid) : "Yük sahibi")).charAt(0))}</span><div><b>${esc(l.owner || (l.uid ? nm(l.uid) : "Bireysel"))}</b></div></div><div class="detail-actions"><button class="chip" id="pf">Profili gör</button></div></section>
         <div class="detail-actions"><button class="chip" id="sh">Paylaş</button><button class="chip" id="rp">Şikayet et</button>${canBlockListingOwner(l) ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div>
@@ -88,10 +87,26 @@ function openLoad(id, shared = null) {
     };
 }
 
-function routeCosts(km) {
+const kv = rows => rows.map(([a, b]) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`).join("");
+// EPDK fiyatı detay açıldıktan sonra gelirse mazot satırları yeniden çizmeden eklenir.
+let detailRoute = null;
+function paintFuelDetail(city) {
+    const rows = [...document.querySelectorAll("#sheetBody .kv")], label = row => row.firstElementChild.textContent;
+    const distance = rows.find(row => label(row) === "Tahmini mesafe");
+    if (detailRoute?.city === city && distance) {
+        rows.filter(row => ["Tahmini mazot", "Tek yön hesabı"].includes(label(row))).forEach(row => row.remove());
+        distance.insertAdjacentHTML("afterend", kv(routeCosts(detailRoute.km, city).slice(1)));
+    }
+}
+function routeCosts(km, city) {
+    detailRoute = {km, city};
     const rows = [["Tahmini mesafe", km ? "≈ " + km + " km" : "Belirtilmedi"]];
-    const cost = routeFuel(km);
-    if (cost) rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons) + " L/100 km · " + esc(listingFuelPrice()) + " ₺/L"]);
+    const cost = routeFuel(km, city);
+    if (cost) {
+        const rate = fuelRate(city);
+        const source = rate.panel ? " · Panel fiyatı" : rate.date ? " · " + rate.date.slice(8, 10) + "." + rate.date.slice(5, 7) + " EPDK fiyatı" : "";
+        rows.push(["Tahmini mazot", cost], ["Tek yön hesabı", esc(calc.cons + " L/100 km · " + rate.price.toLocaleString("tr-TR", {maximumFractionDigits:2}) + " ₺/L" + source + (calc.disc ? " · %" + calc.disc + " indirimli" : ""))]);
+    }
     return rows;
 }
 function openTruck(id, shared = null) {
@@ -99,7 +114,7 @@ function openTruck(id, shared = null) {
     const t = shared || findIt("t",id);
     if (!t) return toast("İlan bulunamadı");
     const unavailable = !availableListing(t,true);
-    $("#sheetBody").innerHTML = `<div class="load-detail"><div class="detail-top"><span>Boş araç ilanı</span><button class="chip detail-close" id="close">Kapat ×</button></div><div class="detail-scroll"><section class="detail-summary">${routeTitle(t)}<div class="summary-tags u-mt14"><span class="tag">${esc(t.cap)} ton boş kapasite</span><span class="tag">${esc(dateLabel(t))}</span></div></section>${demoNotice()}<section class="detail-group"><h2>Araç ve taşıyıcı</h2><div class="u-mt10">${[["Taşıyıcı", esc(t.who || nm(t.uid))], ["Araç", esc(t.veh + " · " + t.body)], ["Boş kapasite", esc(t.cap) + " ton"], ["Müsait", esc(dateLabel(t))], ...routeCosts(listingDistance(t)), ...(postedAt(t,true) ? [["İlan yayın zamanı", esc(postedAt(t,true))]] : [])].map(([a, b]) => `<div class="kv"><span>${a}</span><span>${b}</span></div>`).join("")}</div>${t.note ? `<p class="detail-note">${esc(t.note)}</p>` : ""}</section><section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(t.from,t.to)}</section><div class="chips u-mt14"><button class="chip" id="pf">Profili gör</button>${t._remote ? '<button class="chip" id="sh">Paylaş</button>' : ""}<button class="chip" id="rp">Şikayet et</button>${canBlockListingOwner(t) ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div></div>${contactDockHTML(unavailable,t.mine)}</div>`;
+    $("#sheetBody").innerHTML = `<div class="load-detail"><div class="detail-top"><span>Boş araç ilanı</span><button class="chip detail-close" id="close">Kapat ×</button></div><div class="detail-scroll"><section class="detail-summary">${routeTitle(t)}<div class="summary-tags u-mt14"><span class="tag">${esc(t.cap)} ton boş kapasite</span><span class="tag">${esc(dateLabel(t))}</span></div></section>${demoNotice()}<section class="detail-group"><h2>Araç ve taşıyıcı</h2><div class="u-mt10">${kv([["Taşıyıcı", esc(t.who || nm(t.uid))], ["Araç", esc(t.veh + " · " + t.body)], ["Boş kapasite", esc(t.cap) + " ton"], ["Müsait", esc(dateLabel(t))], ...routeCosts(listingDistance(t), t.from), ...(postedAt(t,true) ? [["İlan yayın zamanı", esc(postedAt(t,true))]] : [])])}</div>${t.note ? `<p class="detail-note">${esc(t.note)}</p>` : ""}</section><section class="detail-group detail-route"><h2>Güzergâh</h2>${routeMapHTML(t.from,t.to)}</section><div class="chips u-mt14"><button class="chip" id="pf">Profili gör</button>${t._remote ? '<button class="chip" id="sh">Paylaş</button>' : ""}<button class="chip" id="rp">Şikayet et</button>${canBlockListingOwner(t) ? '<button class="chip" id="bk2">Engelle</button>' : ""}</div></div>${contactDockHTML(unavailable,t.mine)}</div>`;
     syncDetailViewport();
     $("#sheet").classList.add("open");
     roadMapBind($("#sheetBody"),()=>openTruck(id, shared));

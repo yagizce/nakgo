@@ -13,9 +13,11 @@ assert.equal(cfg.name,'nakgo-193-dev');
 assert.deepEqual(cfg.vars,{NAKGO_ENV:'dev',SUPABASE_URL:project});
 assert.deepEqual(cfg.triggers.crons,[]);
 assert(!cfg.routes&&!cfg.route&&!cfg.preview_urls);
-const mf=new Miniflare({cf:false,modules:true,scriptPath:fileURLToPath(new URL('worker.mjs',import.meta.url)),modulesRoot:fileURLToPath(new URL('.',import.meta.url)),compatibilityDate:'2026-01-01',bindings});
+const mf=new Miniflare({cf:false,modules:true,scriptPath:fileURLToPath(new URL('worker.mjs',import.meta.url)),modulesRoot:fileURLToPath(new URL('../../../',import.meta.url)),compatibilityDate:'2026-01-01',bindings});
 try{
  const config=await mf.dispatchFetch(site+'/api/auth/config');
+ assert.equal((await mf.dispatchFetch(site+'/api/fuel-price?city=invalid')).status,400);
+ assert.equal((await mf.dispatchFetch(site+'/api/fuel-price?city=Ankara',{method:'POST'})).status,405);
  assert.equal(config.status,200);assert.equal(config.headers.get('cache-control'),'private, no-store');
  const data=await config.json();assert.equal(data.url,project);assert.equal(data.api,'v0');assert(!data.phoneAuth);
  for(const [url,method,code] of [['https://example.invalid/api/auth/config','GET',403],[site+'/api/auth/config','POST',405],[site+'/api/whatsapp/webhook','GET',404],[site+'/api/auth/phone-check','POST',405]]){

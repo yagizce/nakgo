@@ -23,7 +23,7 @@ with sync_playwright() as p:
   note=t.locator('#app-settings-notice')
   expect(note).to_contain_text('Bakım',timeout=3000)
   assert not note.locator('img').count()
-  assert t.evaluate("routeFuel(100).includes('1.608') && routeCosts(100)[2][1].includes('50.25') && calc.fuel===60")
+  assert t.evaluate("routeFuel(100).includes('1.608') && routeCosts(100)[2][1].includes('50,25') && calc.fuel===60")
   t.evaluate("openCalc()")
   assert t.locator('#calc-fuel').input_value()=='50.25'
   assert t.evaluate("calc.fuel===60")
@@ -33,7 +33,11 @@ with sync_playwright() as p:
   t.evaluate("""()=>{sample={announcement:'',fuel:null,maintenance:false};window.dispatchEvent(new Event('focus'))}""")
   expect(t.locator('#go')).to_be_enabled()
   assert not note.count() and t.locator('#draft').input_value()=='test'
-  assert t.evaluate("routeFuel(100).includes('1.920') && calc.fuel===60")
+  assert t.evaluate("!routeFuel(100) && calc.fuel===60")
+  assert t.evaluate("()=>{calc.own=true;return routeFuel(100).includes('1.920')}")
+  assert t.evaluate("()=>{appSettings.fuel=50;calc.disc=10;return routeFuel(100).includes('1.728')}")
+  assert t.evaluate("()=>{calc.own=false;return routeFuel(100).includes('1.440')}")
+  assert t.evaluate("()=>{appSettings.fuel=null;liveFuel.Ankara={at:Date.now(),price:70,date:'2026-12-27'};return routeFuel(100,'Ankara').includes('2.016')}")
   assert not errors,errors
   t.get_by_role('button',name='Profil',exact=True).click()
   assert not t.get_by_text('Veri başvurularım').count()

@@ -23,6 +23,8 @@ function normalizeState(d) {
     if(isRecord(d.calc)) {
         for(const k of ["km","cons","fuel","toll","other"]) if(Number.isFinite(+d.calc[k])&&+d.calc[k]>=0) out.calc[k]=+d.calc[k];
         out.calc.back=d.calc.back===true;
+        if(d.calc.own===true) out.calc.own=true;
+        if(+d.calc.disc>0&&+d.calc.disc<100) out.calc.disc=+d.calc.disc;
         if (!fuelEstimate(out.calc)) out.calc={...base.calc};
     }
     if(isRecord(d.myCar)) out.myCar={...base.myCar,...d.myCar};
