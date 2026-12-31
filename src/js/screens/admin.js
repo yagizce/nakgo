@@ -446,7 +446,7 @@ async function openAdminPanel() {
             else if(row.limited)act='';else if(row.protected)act='<p class="adm-note">Yönetici hesabı. Engellemek veya silmek için önce yöneticiliği al.</p>'+btn('revoke_admin','Yöneticiliği al','danger');
             else act=(row.banned?'':'<button class="btn adm-detail-act" type="button" data-admin-action="'+index+'">'+(row.suspended?'Askıyı kaldır':'Faaliyetleri askıya al')+'</button>')+
                 '<div class="adm-factions">'+btn(row.banned?'unban':'ban',row.banned?'Engeli kaldır':'Kalıcı engelle',row.banned?'':'danger')+
-                (!row.banned&&!row.suspended&&row.verified!==false?btn('grant_admin','Yönetici yap','primary'):'')+btn('delete','Hesabı sil','danger')+'</div>';
+                btn('delete','Hesabı sil','danger')+'</div>';
             const summary=row.limited?'Faaliyet engeli var. Süre ve kaldırma için geçmişi aç.':row.owner?'Ana yönetici. Tüm yetkiler açık; kimse bu hesabı değiştiremez.':row.protected?'Yönetici. Tüm panel yetkileri açık.':row.deleted_at?'Hesap '+day(row.deleted_at)+' tarihinde silindi; kişisel bilgiler temizlendi.':
                 row.banned?'Kalıcı engelli: giriş yapamaz, ilan veremez.':row.suspended?'Faaliyetleri askıda: yeni ilan veremez. Hesabına giriş yapabilir.':'Hesap aktif. '+num(row.listings)+' ilanı var.';
             return back+'<div class="adm-d-head"><h3>'+esc(row.display_name||'İsimsiz hesap')+' '+pill(...userState(row))+'</h3><p>'+esc(row.city||'Şehir yok')+' · '+typeText(row.account_type)+'</p></div><div class="adm-summary"><span>Durum özeti</span><p>'+summary+'</p></div>'+
@@ -727,7 +727,7 @@ async function openAdminPanel() {
     // Eşzamanlı işlem: sunucu HTTP 409 (PT409) döner; eski sunucu 40001. İkisinde de istek tekrar gönderilmez.
     const conflict=error=>error?.code==='PT409'||error?.code==='40001';
     function confirmAction(row,forced){
-        if(!valid()||!row)return;
+        if(!valid()||!row||forced==='grant_admin')return;
         ++request;
         if(section==='reports')return confirmReport(row,forced);
         const kind=section==='users'?'user':'listing',action=forced||(kind==='user'?(row.suspended?'resume':'suspend'):(row.removed?'restore':'remove'));
