@@ -1,6 +1,51 @@
 -- Only the permission-gated publisher supplies this column. No client grants.
 begin;
 set local lock_timeout='5s';
+-- Private source identifiers, never group names, sender IDs or phone numbers.
+create table private.wa_groups (
+ id bigint generated always as identity primary key,
+ source_key text unique not null check(source_key ~ '^[0-9a-f]{64}$'),
+ paused boolean not null default false,
+ revision bigint not null default 0
+);
+alter table private.wa_groups enable row level security;
+revoke all on private.wa_groups from public,anon,authenticated;
+alter table private.wa_sources add column group_ref bigint references private.wa_groups(id);
+create index wa_group_received on private.wa_sources(group_ref,received_at);
+
+create function public.nakgo_wa_admin(p_group bigint default null,p_revision bigint default null,p_pause boolean default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare since timestamptz:=statement_timestamp()-interval '30 days';
+begin
+ if private.is_nakgo_admin() is not true or (select count(*) from private.admin_members where active)<>1 then
+  raise exception 'Admin required' using errcode='42501';
+ end if;
+ if p_group is not null or p_revision is not null or p_pause is not null then
+  perform private.require_activity(auth.uid());
+  update private.wa_groups set paused=p_pause,revision=revision+1
+   where id=p_group and revision=p_revision and paused<>p_pause;
+  if not found then raise exception 'Refresh group' using errcode='40001';end if;
+  insert into private.panel_log(actor,operation,target,reason) values(auth.uid(),
+    case when p_pause then 'wa_pause' else 'wa_resume' end,'wa-group:'||p_group,'WhatsApp yönetimi');
+  -- Never grant a permission, close a listing or replay the queue here.
+  return jsonb_build_object('updated',true);
+ end if;
+ return jsonb_build_object(
+  'enabled',(select enabled from private.wa_intake_settings where id),
+  'sources',(select count(*) from private.wa_sources where received_at>=since),
+  'failed',(select count(*) from private.wa_sources where received_at>=since and state='failed'),
+  'drafts',(select count(*) from private.wa_drafts where created_at>=since and status='draft'),
+  'published',(select count(*) from private.wa_drafts where created_at>=since and status='published'),
+  'rejected',(select count(*) from private.wa_drafts where created_at>=since and status='rejected'),
+  'duplicates',(select count(*)-count(distinct fingerprint) from private.wa_drafts where created_at>=since and status<>'purged' and nullif(fingerprint,'') is not null),
+  'groups',coalesce((select jsonb_agg(jsonb_build_object('id',g.id::text,'revision',g.revision::text,
+    'paused',g.paused,'received',s.n,'last',s.latest) order by g.id)
+    from private.wa_groups g cross join lateral (
+     select count(*) n,max(received_at) latest from private.wa_sources where group_ref=g.id and received_at>=since
+    ) s),'[]'::jsonb));
+end $$;
+revoke all on function public.nakgo_wa_admin(bigint,bigint,boolean) from public,anon;
+grant execute on function public.nakgo_wa_admin(bigint,bigint,boolean) to authenticated;
 alter table public.listings add column wa_imported boolean not null default false;
 do $$ begin
  if exists(select 1 from unnest(array['anon','authenticated']) r
@@ -74,6 +119,10 @@ begin
  select * into s from private.wa_sources where message_id=p_message and state='done';
  if not found or s.sent_at <= statement_timestamp()-interval '6 hours'
     or s.sent_at > statement_timestamp()+interval '5 minutes' then return 0;end if;
+ if s.group_ref is not null then
+  perform 1 from private.wa_groups where id=s.group_ref and not paused for share;
+  if not found then return 0;end if;
+ end if;
  perform set_config('request.jwt.claim.sub',p.granted_by::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',p.granted_by,'role','authenticated')::text,true);
  if private.is_nakgo_admin() and (select count(*) from private.admin_members where active)=1 then
@@ -157,7 +206,7 @@ create or replace function public.nakgo_wa_ingest(p_messages jsonb)
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare m jsonb; n integer:=0; changed integer;
+declare m jsonb; n integer:=0; changed integer; gid bigint;
 begin
  if not exists(select 1 from private.wa_intake_settings where id and enabled) then
   raise exception 'WhatsApp intake disabled' using errcode='PT503';
@@ -166,7 +215,13 @@ begin
  for m in select value from jsonb_array_elements(p_messages) loop
   if m->>'messageId' is null or m->>'text' is null or m->>'timestamp' is null
     or (m->>'messageId' !~ '^group-[a-f0-9]{64}$' and coalesce(m->>'fromPhone','') !~ '^\+[1-9][0-9]{7,14}$') or (m->>'timestamp')::numeric<=0 then raise exception 'Invalid message'; end if;
-  insert into private.wa_sources(message_id,sender,original_text,sent_at) values(m->>'messageId',case when m->>'messageId' !~ '^group-[a-f0-9]{64}$' then m->>'fromPhone' end,m->>'text',to_timestamp((m->>'timestamp')::double precision)) on conflict(message_id) do nothing;
+  gid:=null;
+  if m->>'messageId' ~ '^group-[a-f0-9]{64}$' then
+   if coalesce(m->>'groupKey','') !~ '^[0-9a-f]{64}$' then raise exception 'Invalid group';end if;
+   insert into private.wa_groups(source_key) values(m->>'groupKey') on conflict(source_key) do nothing;
+   select id into strict gid from private.wa_groups where source_key=m->>'groupKey';
+  end if;
+  insert into private.wa_sources(message_id,sender,original_text,sent_at,group_ref) values(m->>'messageId',case when gid is null then m->>'fromPhone' end,m->>'text',to_timestamp((m->>'timestamp')::double precision),gid) on conflict(message_id) do nothing;
   get diagnostics changed=row_count;n:=n+changed;
  end loop;return n;
 end $function$;

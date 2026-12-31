@@ -280,6 +280,10 @@ column private.wa_drafts.listing_id bigint
 column private.wa_drafts.ordinal integer not null
 column private.wa_drafts.source_id bigint not null
 column private.wa_drafts.status text not null default 'draft'::text
+column private.wa_groups.id bigint not null
+column private.wa_groups.paused boolean not null default false
+column private.wa_groups.revision bigint not null default 0
+column private.wa_groups.source_key text not null
 column private.wa_intake_settings.enabled boolean not null default false
 column private.wa_intake_settings.id boolean not null
 column private.wa_publication_keys.fingerprint text not null
@@ -295,6 +299,7 @@ column private.wa_source_redaction_events.draft_count integer not null
 column private.wa_source_redaction_events.redacted_at timestamp with time zone not null default statement_timestamp()
 column private.wa_source_redaction_events.source_id bigint not null
 column private.wa_sources.attempts integer not null default 0
+column private.wa_sources.group_ref bigint
 column private.wa_sources.id bigint not null
 column private.wa_sources.lease uuid
 column private.wa_sources.lease_until timestamp with time zone
@@ -533,6 +538,9 @@ constraint private.wa_drafts.wa_drafts_pkey PRIMARY KEY (id)
 constraint private.wa_drafts.wa_drafts_source_id_fkey FOREIGN KEY (source_id) REFERENCES private.wa_sources(id)
 constraint private.wa_drafts.wa_drafts_source_id_ordinal_key UNIQUE (source_id, ordinal)
 constraint private.wa_drafts.wa_drafts_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'rejected'::text, 'withdrawn'::text, 'purged'::text])))
+constraint private.wa_groups.wa_groups_pkey PRIMARY KEY (id)
+constraint private.wa_groups.wa_groups_source_key_check CHECK ((source_key ~ '^[0-9a-f]{64}$'::text))
+constraint private.wa_groups.wa_groups_source_key_key UNIQUE (source_key)
 constraint private.wa_intake_settings.wa_intake_settings_id_check CHECK (id)
 constraint private.wa_intake_settings.wa_intake_settings_pkey PRIMARY KEY (id)
 constraint private.wa_publication_keys.wa_publication_keys_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE
@@ -545,6 +553,7 @@ constraint private.wa_publication_permissions.wa_publication_permissions_pkey PR
 constraint private.wa_source_redaction_events.wa_source_redaction_events_draft_count_check CHECK ((draft_count >= 0))
 constraint private.wa_source_redaction_events.wa_source_redaction_events_pkey PRIMARY KEY (source_id)
 constraint private.wa_source_redaction_events.wa_source_redaction_events_source_id_fkey FOREIGN KEY (source_id) REFERENCES private.wa_sources(id)
+constraint private.wa_sources.wa_sources_group_ref_fkey FOREIGN KEY (group_ref) REFERENCES private.wa_groups(id)
 constraint private.wa_sources.wa_sources_message_id_check CHECK (((length(message_id) >= 1) AND (length(message_id) <= 256)))
 constraint private.wa_sources.wa_sources_message_id_key UNIQUE (message_id)
 constraint private.wa_sources.wa_sources_original_text_check CHECK (((original_text IS NULL) OR ((length(original_text) >= 1) AND (length(original_text) <= 4096))))
@@ -702,6 +711,7 @@ execute public.nakgo_save_route_alert(p_kind text, p_from text, p_to text, p_veh
 execute public.nakgo_set_favorite(p_listing_id bigint, p_saved boolean) authenticated
 execute public.nakgo_set_route_alert(p_id bigint, p_active boolean) authenticated
 execute public.nakgo_unblock_listing_owner(p_block_id uuid) authenticated
+execute public.nakgo_wa_admin(p_group bigint, p_revision bigint, p_pause boolean) authenticated
 execute public.nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean) authenticated
 function api.account_delete_v1() returns jsonb definer vol=v cfg=search_path="" body=b8927e40f6a5b545003fd4d4c003f55e
 function api.favorite_add_v1(p_listing_id bigint) returns jsonb definer vol=v cfg=search_path="" body=bace82fd02b5d463026d0a555e75b871
@@ -807,7 +817,7 @@ function private.route_alert_actor() returns uuid definer vol=v cfg=search_path=
 function private.security_events_immutable() returns trigger invoker vol=v cfg=search_path="" body=7a670d33106d0452910608dbdee48585
 function private.storage_activity_guard() returns trigger definer vol=v cfg=search_path="" body=5b01313fa3de9834b54927d935980fa2
 function private.viewer_blocks_listing_owner(p_owner uuid) returns boolean definer vol=s cfg=search_path="" body=d429a40f224649f29be0f7fe1f1ce5c1
-function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=febdda4009cab749d82f7faa7259ae54
+function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=5da62d23337adab0f0770638fdc46a13
 function private.wa_listing_guard() returns trigger definer vol=v cfg=search_path="" body=b917be6cfee53bc96ef56ac1579340e4
 function private.wa_normalize_phone(raw text) returns text invoker vol=i cfg=search_path="" body=79dd0628cbe1d452a24ecfdf3469d74f
 function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=62758382021fcb19cebf394039e289f8
@@ -844,10 +854,11 @@ function public.nakgo_set_route_alert(p_id bigint, p_active boolean) returns rou
 function public.nakgo_storage_cleanup_pending(p_limit integer) returns TABLE(bucket_id text, object_path text) definer vol=s cfg=search_path="" body=82b9a5c6017bea0be8cb732bc99177f3
 function public.nakgo_storage_cleanup_result(p_bucket text, p_path text, p_ok boolean, p_error text) returns void definer vol=v cfg=search_path="" body=c46750b96d95c66a198d5f15d0a373a6
 function public.nakgo_unblock_listing_owner(p_block_id uuid) returns void definer vol=v cfg=search_path="" body=dd4fc627a197c89c4667e9df86f454e6
+function public.nakgo_wa_admin(p_group bigint, p_revision bigint, p_pause boolean) returns jsonb definer vol=v cfg=search_path="" body=d9552bb3afa1ec9df5a13f3426a2a7ce
 function public.nakgo_wa_claim() returns jsonb definer vol=v cfg=search_path="" body=8382c4447df9315bc8d62c3c0b2416ff
 function public.nakgo_wa_fail(p_id bigint, p_lease uuid) returns void definer vol=v cfg=search_path="" body=733733c1fded670285c6dd3118dae011
 function public.nakgo_wa_finish(p_id bigint, p_lease uuid, p_drafts jsonb) returns void definer vol=v cfg=search_path="" body=f7e2a0079de2d4c1c9f35d22a64b4c95
-function public.nakgo_wa_ingest(p_messages jsonb) returns integer definer vol=v cfg=search_path="" body=6398d2f9d2e86f811857ef9e6a2fa2f3
+function public.nakgo_wa_ingest(p_messages jsonb) returns integer definer vol=v cfg=search_path="" body=62f24f441fa35b26dfa36b5da192e41f
 function public.nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean) returns integer definer vol=v cfg=search_path="" body=c78b5fe29f7312a30617dcc0e737da5a
 grant public.listing_favorites authenticated SELECT
 grant public.profiles authenticated SELECT
@@ -913,6 +924,9 @@ index private.storage_cleanup_pkey CREATE UNIQUE INDEX storage_cleanup_pkey ON p
 index private.wa_draft_fingerprint CREATE INDEX wa_draft_fingerprint ON private.wa_drafts USING btree (fingerprint)
 index private.wa_drafts_pkey CREATE UNIQUE INDEX wa_drafts_pkey ON private.wa_drafts USING btree (id)
 index private.wa_drafts_source_id_ordinal_key CREATE UNIQUE INDEX wa_drafts_source_id_ordinal_key ON private.wa_drafts USING btree (source_id, ordinal)
+index private.wa_group_received CREATE INDEX wa_group_received ON private.wa_sources USING btree (group_ref, received_at)
+index private.wa_groups_pkey CREATE UNIQUE INDEX wa_groups_pkey ON private.wa_groups USING btree (id)
+index private.wa_groups_source_key_key CREATE UNIQUE INDEX wa_groups_source_key_key ON private.wa_groups USING btree (source_key)
 index private.wa_intake_settings_pkey CREATE UNIQUE INDEX wa_intake_settings_pkey ON private.wa_intake_settings USING btree (id)
 index private.wa_listing_source CREATE UNIQUE INDEX wa_listing_source ON private.wa_drafts USING btree (listing_id) WHERE (listing_id IS NOT NULL)
 index private.wa_pending CREATE INDEX wa_pending ON private.wa_sources USING btree (next_attempt, id) WHERE ((state = 'pending'::text) AND (attempts < 8))
@@ -1005,6 +1019,7 @@ table private.retention_runs rls=true force=false
 table private.security_events rls=true force=false
 table private.storage_cleanup rls=true force=false
 table private.wa_drafts rls=true force=false
+table private.wa_groups rls=true force=false
 table private.wa_intake_settings rls=true force=false
 table private.wa_publication_keys rls=true force=false
 table private.wa_publication_permissions rls=true force=false

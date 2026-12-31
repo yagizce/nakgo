@@ -21,7 +21,8 @@ function normalizeMessages(payload,scope){
           const identity = JSON.stringify([scope.number,message.group_id,id]);
           id='group-'+require('node:crypto').createHash('sha256').update(identity).digest('hex');
         }
-        if(!found.has(id))found.set(id,{messageId:id,fromPhone:scope?null:fromPhone,timestamp,text:message.text.body});
+        const groupKey=scope?require('node:crypto').createHash('sha256').update(JSON.stringify([scope.number,message.group_id])).digest('hex'):undefined;
+        if(!found.has(id))found.set(id,{messageId:id,...(scope?{groupKey}:{}),fromPhone:scope?null:fromPhone,timestamp,text:message.text.body});
       }
     }
   }

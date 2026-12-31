@@ -115,6 +115,8 @@ test('signed intake accepts only the configured number and groups, deduplicating
  assert.equal((await submit('local')).status,200);
  assert.equal(saved.length,2);
  assert.notEqual(saved[0].messageId,saved[1].messageId);
+ assert.match(saved[0].groupKey,/^[a-f0-9]{64}$/);
+ assert.notEqual(saved[0].groupKey,saved[1].groupKey);
  assert.match(saved[0].messageId,/^group-[a-f0-9]{64}$/);
  env.WHATSAPP_INTAKE_ENABLED='false';
  assert.equal((await submit('local')).status,503);

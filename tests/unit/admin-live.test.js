@@ -19,6 +19,30 @@ module.exports=({test,fs,path,ROOT})=>{
   const click=async(attr,value)=>{const el=(made[attr]||[]).filter(e=>Object.values(e.dataset)[0]===value).pop();if(!el)throw Error('missing '+attr+'='+value);await el.onclick();for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
   return {ctx,body,elements,timers,store,click,made};
  }
+ test('WhatsApp yönetimi: açık onay, sürüm ve hesap sınırları',async()=>{
+  const h=harness(),out=[],ok=(v,m)=>out.push([!!v,m]);
+  await h.ctx.openAdminPanel();
+  let writes=0,paused=false,resolve;
+  h.ctx.nakgoAuth.adminPage=async(section,o,s,f,q)=>{
+   if(section!=='whatsapp')throw Error('wrong section');
+   if(q){writes++;ok(q.p_group==='7'&&q.p_revision==='0'&&q.p_pause===true,'yazma hedefi ve sürümü doğru');paused=true;return {updated:true};}
+   return {enabled:true,sources:12,groups:[{id:'7',paused,revision:String(writes),received:12},{id:'<bad>',paused:false,revision:'1'}]};
+  };
+  await h.click('data-admin-section','whatsapp');
+  ok(h.body.innerHTML.includes('Grup #7')&&!h.body.innerHTML.includes('<bad>')&&!writes,'görüntüleme ayar değiştirmez');
+  h.ctx.confirm=()=>false;
+  await h.click('data-wa-group','0');
+  ok(!writes,'iptal edilen işlem gönderilmez');
+  h.ctx.confirm=()=>true;
+  await h.click('data-wa-group','0');
+  ok(writes===1&&h.body.innerHTML.includes('Devam ettir'),'sunucu durumu yeniden okundu');
+  h.ctx.nakgoAuth.adminPage=()=>new Promise(r=>{resolve=r;});
+  const pending=h.elements['#admin-refresh'].onclick();
+  h.ctx.nakgoMarket.token=()=>'other';
+  resolve({enabled:true,groups:[{id:'99',paused:true,revision:'0'}]});await pending;
+  ok(!h.body.innerHTML.includes('Grup #99'),'hesap değişiminden sonra yanıt yok sayılır');
+  return out;
+ });
  const sample=(kind)=>({at:'2026-11-15T09:30:00Z',active:7,today:12,yesterday:8,last_hour:3,users_today:2,calls:5,whatsapp:9,clicks_yesterday:7,
   hours:Array.from({length:24},(_,h)=>({h,loads:h===12?4:0,trucks:h===12?1:0,clicks:h===12?6:0})),minutes:Array.from({length:60},(_,i)=>i===59?2:0),
   recent:[{id:41,kind:kind||'load',from_city:'İzmir',to_city:'Manisa',vehicle:'Tır',created_at:'2026-11-15T09:28:00Z'}],
