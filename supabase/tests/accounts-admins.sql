@@ -25,9 +25,15 @@ begin
  reset role;
 
  perform set_config('request.jwt.claim.sub',admin::text,true);
- -- Appoint: only verified, active accounts; the new administrator gets full access and can appoint others.
- begin perform public.nakgo_admin_moderate('user',u3::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL unverified admin';exception when invalid_parameter_value then null;end;
- perform public.nakgo_admin_moderate('user',u2::text,'grant_admin','Ekip arkadaşı',0);
+ -- Appointments are disabled for both verified and unverified accounts.
+ set local role authenticated;
+ begin perform public.nakgo_admin_moderate('user',u3::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL unverified admin';exception when insufficient_privilege then null;end;
+ begin perform public.nakgo_admin_moderate('user',u2::text,'grant_admin','Ekip arkadaşı',0);raise exception 'FAIL second admin';exception when insufficient_privilege then null;end;
+ reset role;
+ if exists(select 1 from private.admin_members where user_id in (u2,u3)) then raise exception 'FAIL appointment side effect'; end if;
+ -- Simulate legacy membership solely to retain owner protection and revocation coverage.
+ insert into private.admin_members(user_id,active,granted_by) values(u2,true,admin);
+ insert into private.account_moderation(user_id,revision) values(u2,1);
  perform set_config('request.jwt.claim.sub',u2::text,true);
  if not public.nakgo_admin_role() then raise exception 'FAIL appointed admin role'; end if;
  o:=public.nakgo_admin_page('overview',0,'');

@@ -57,7 +57,7 @@ def main():
         page.wait_for_timeout(200)
         assert page.evaluate('window.moderated.at(-1)') == ['user', '00000000-0000-4000-8000-000000000004', 'unban', 'İtiraz kabul edildi', 4]
 
-        # Normal kullanıcı: engelle, yönetici yap, sil (SİL yazmadan gönderilmez).
+        # Normal kullanıcıya yöneticilik verilemez. Silme hâlâ açık onay gerektirir.
         detail(page, 'Normal')
         page.locator('.adm-detail [data-admin-do="ban"]').click()
         expect(page.locator('.adm-summary').last).to_contain_text('giriş kapanır')
@@ -66,13 +66,8 @@ def main():
         page.wait_for_timeout(200)
         assert page.evaluate('window.moderated.at(-1)')[2] == 'ban'
         detail(page, 'Normal')
-        page.locator('.adm-detail [data-admin-do="grant_admin"]').click()
-        expect(page.locator('.adm-summary').last).to_contain_text('tüm yetkileri')
-        page.locator('#admin-reason').fill('Ekibe katıldı')
-        page.locator('#admin-submit').click()
-        page.wait_for_timeout(200)
-        assert page.evaluate('window.moderated.at(-1)')[2] == 'grant_admin'
-        detail(page, 'Normal')
+        expect(page.locator('[data-admin-do="grant_admin"]')).to_have_count(0)
+        assert not page.evaluate("window.moderated.some(a=>a[2]==='grant_admin')")
         page.locator('.adm-detail [data-admin-do="delete"]').click()
         expect(page.locator('.adm-summary').last).to_contain_text('1 yıl saklanır')
         page.locator('#admin-reason').fill('Kullanıcı talebi')

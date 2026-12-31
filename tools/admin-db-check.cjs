@@ -44,10 +44,14 @@ const root=path.resolve(__dirname,'..');
  await query('insert into private.admin_members(user_id,active) values($1,true),($2,false),($3,false)',[admin,partner,unverified]);
  const page=(id,section='users')=>as(id,'select public.nakgo_admin_page($1,0,\'\') data',[section]);
  const moderate=(id,kind,target,action,rev=0,reason='Synthetic test reason')=>as(id,'select public.nakgo_admin_moderate($1,$2,$3,$4,$5) data',[kind,String(target),action,reason,rev]);
- check((await page(admin))[0].data.length===5,'admin sees users');await denied(()=>page(partner),'42501','other account has no general admin access');
+ await denied(()=>page(admin),'42501','legacy user list requires privacy permission');
+ await denied(()=>as(admin,"select public.nakgo_admin_tools('users','{\"offset\":0}')"),'42501','tools user list requires privacy permission');
+ await denied(()=>moderate(admin,'user',partner,'grant_admin'),'42501','admin cannot appoint a second admin');
+ await query("insert into private.data_access_grants(user_id,capability) values($1,'privacy_cases')",[admin]);
+ check((await page(admin))[0].data.length===5,'authorized admin sees users');await denied(()=>page(partner),'42501','other account has no general admin access');
  check((await as(admin,'select public.nakgo_admin_role() authorized'))[0].authorized===true,'single administrator role true');
  check((await as(owner,'select public.nakgo_admin_role() authorized'))[0].authorized===false,'ordinary account role false');
- // Several administrators are allowed, but only through nakgo_admin_moderate by an active administrator (see accounts-admins.sql).
+ // A normal account cannot activate itself directly.
  await denied(()=>as(partner,'update private.admin_members set active=true where user_id=$1',[partner]),'42501','member cannot activate itself');
  await denied(()=>page(owner),'42501','ordinary user cannot read panel');await denied(()=>page(unverified),'42501','unverified member cannot read panel');
  await denied(()=>as(null,"select public.nakgo_admin_page('overview',0,'')",[],'anon'),'42501','anonymous panel access denied');
