@@ -386,6 +386,7 @@ column public.listings.to_city text not null
 column public.listings.to_district text
 column public.listings.updated_at timestamp with time zone not null default now()
 column public.listings.vehicle text not null
+column public.listings.wa_imported boolean not null default false
 column public.profiles.about text not null default ''::text
 column public.profiles.account_type text
 column public.profiles.city text not null default ''::text
@@ -584,11 +585,11 @@ constraint public.listing_favorites.listing_favorites_pkey PRIMARY KEY (user_id,
 constraint public.listing_favorites.listing_favorites_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
 constraint public.listings.listings_amount_check CHECK (((amount > (0)::numeric) AND (amount <= ('9007199254740991'::bigint)::numeric)))
 constraint public.listings.listings_available_time_check CHECK (((available_time = ''::text) OR (available_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)))
-constraint public.listings.listings_body_check CHECK ((body = ANY (ARRAY['Tenteli'::text, 'Kapalı kasa'::text, 'Açık kasa'::text, 'Frigorifik'::text, 'Damperli'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])))
+constraint public.listings.listings_body_check CHECK (((body = ANY (ARRAY['Tenteli'::text, 'Kapalı kasa'::text, 'Açık kasa'::text, 'Frigorifik'::text, 'Damperli'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])) OR (wa_imported AND (kind = 'load'::text) AND (body = ''::text))))
 constraint public.listings.listings_cargo_check CHECK ((char_length(cargo) <= 120))
 constraint public.listings.listings_check CHECK ((from_city <> to_city))
 constraint public.listings.listings_check1 CHECK (((available_until IS NULL) OR (available_until >= available_on)))
-constraint public.listings.listings_check2 CHECK ((((kind = 'load'::text) AND (char_length(TRIM(BOTH FROM cargo)) > 0)) OR ((kind = 'truck'::text) AND (cargo = ''::text) AND (items = '[]'::jsonb))))
+constraint public.listings.listings_check2 CHECK ((((kind = 'load'::text) AND (char_length(TRIM(BOTH FROM cargo)) > 0)) OR ((kind = 'truck'::text) AND (cargo = ''::text) AND (items = '[]'::jsonb)) OR (wa_imported AND (kind = 'load'::text) AND (cargo = ''::text))))
 constraint public.listings.listings_check3 CHECK (((image_data = ''::text) OR ((kind = 'load'::text) AND (char_length(image_data) < 60000) AND (image_data ~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]*={0,2}$'::text))))
 constraint public.listings.listings_contact_phone_check CHECK (((contact_phone IS NULL) OR (contact_phone ~ '^\+90[235][0-9]{9}$'::text)))
 constraint public.listings.listings_from_city_check CHECK ((from_city = ANY (ARRAY['Adana'::text, 'Adıyaman'::text, 'Afyonkarahisar'::text, 'Ağrı'::text, 'Aksaray'::text, 'Amasya'::text, 'Ankara'::text, 'Antalya'::text, 'Ardahan'::text, 'Artvin'::text, 'Aydın'::text, 'Balıkesir'::text, 'Bartın'::text, 'Batman'::text, 'Bayburt'::text, 'Bilecik'::text, 'Bingöl'::text, 'Bitlis'::text, 'Bolu'::text, 'Burdur'::text, 'Bursa'::text, 'Çanakkale'::text, 'Çankırı'::text, 'Çorum'::text, 'Denizli'::text, 'Diyarbakır'::text, 'Düzce'::text, 'Edirne'::text, 'Elazığ'::text, 'Erzincan'::text, 'Erzurum'::text, 'Eskişehir'::text, 'Gaziantep'::text, 'Giresun'::text, 'Gümüşhane'::text, 'Hakkari'::text, 'Hatay'::text, 'Iğdır'::text, 'Isparta'::text, 'İstanbul'::text, 'İzmir'::text, 'Kahramanmaraş'::text, 'Karabük'::text, 'Karaman'::text, 'Kars'::text, 'Kastamonu'::text, 'Kayseri'::text, 'Kırıkkale'::text, 'Kırklareli'::text, 'Kırşehir'::text, 'Kilis'::text, 'Kocaeli'::text, 'Konya'::text, 'Kütahya'::text, 'Malatya'::text, 'Manisa'::text, 'Mardin'::text, 'Mersin'::text, 'Muğla'::text, 'Muş'::text, 'Nevşehir'::text, 'Niğde'::text, 'Ordu'::text, 'Osmaniye'::text, 'Rize'::text, 'Sakarya'::text, 'Samsun'::text, 'Siirt'::text, 'Sinop'::text, 'Sivas'::text, 'Şanlıurfa'::text, 'Şırnak'::text, 'Tekirdağ'::text, 'Tokat'::text, 'Trabzon'::text, 'Tunceli'::text, 'Uşak'::text, 'Van'::text, 'Yalova'::text, 'Yozgat'::text, 'Zonguldak'::text])))
@@ -596,7 +597,7 @@ constraint public.listings.listings_from_district_check CHECK (((from_district I
 constraint public.listings.listings_id_check CHECK ((id <= '9007199254740991'::bigint))
 constraint public.listings.listings_items_check CHECK (nakgo_listing_items_valid(items))
 constraint public.listings.listings_kind_check CHECK ((kind = ANY (ARRAY['load'::text, 'truck'::text])))
-constraint public.listings.listings_loading_text_valid CHECK ((((loading_text IS NULL) AND (available_on IS NOT NULL)) OR ((kind = 'load'::text) AND (loading_text IS NOT NULL) AND (loading_text ~ '[^[:space:]]'::text) AND (char_length(loading_text) <= 32) AND (available_on IS NULL) AND (available_until IS NULL) AND (available_time = ''::text))))
+constraint public.listings.listings_loading_text_valid CHECK ((((loading_text IS NULL) AND (available_on IS NOT NULL)) OR ((kind = 'load'::text) AND (loading_text IS NOT NULL) AND (loading_text ~ '[^[:space:]]'::text) AND (char_length(loading_text) <= 32) AND (available_on IS NULL) AND (available_until IS NULL) AND (available_time = ''::text)) OR (wa_imported AND (kind = 'load'::text) AND (loading_text IS NOT NULL) AND (loading_text = ''::text) AND (available_on IS NULL) AND (available_until IS NULL) AND (available_time = ''::text))))
 constraint public.listings.listings_note_check CHECK ((char_length(note) <= 1000))
 constraint public.listings.listings_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE
 constraint public.listings.listings_owner_label_check CHECK (((char_length(TRIM(BOTH FROM owner_label)) >= 1) AND (char_length(TRIM(BOTH FROM owner_label)) <= 60)))
@@ -606,7 +607,7 @@ constraint public.listings.listings_status_check CHECK ((status = ANY (ARRAY['ac
 constraint public.listings.listings_to_city_check CHECK ((to_city = ANY (ARRAY['Adana'::text, 'Adıyaman'::text, 'Afyonkarahisar'::text, 'Ağrı'::text, 'Aksaray'::text, 'Amasya'::text, 'Ankara'::text, 'Antalya'::text, 'Ardahan'::text, 'Artvin'::text, 'Aydın'::text, 'Balıkesir'::text, 'Bartın'::text, 'Batman'::text, 'Bayburt'::text, 'Bilecik'::text, 'Bingöl'::text, 'Bitlis'::text, 'Bolu'::text, 'Burdur'::text, 'Bursa'::text, 'Çanakkale'::text, 'Çankırı'::text, 'Çorum'::text, 'Denizli'::text, 'Diyarbakır'::text, 'Düzce'::text, 'Edirne'::text, 'Elazığ'::text, 'Erzincan'::text, 'Erzurum'::text, 'Eskişehir'::text, 'Gaziantep'::text, 'Giresun'::text, 'Gümüşhane'::text, 'Hakkari'::text, 'Hatay'::text, 'Iğdır'::text, 'Isparta'::text, 'İstanbul'::text, 'İzmir'::text, 'Kahramanmaraş'::text, 'Karabük'::text, 'Karaman'::text, 'Kars'::text, 'Kastamonu'::text, 'Kayseri'::text, 'Kırıkkale'::text, 'Kırklareli'::text, 'Kırşehir'::text, 'Kilis'::text, 'Kocaeli'::text, 'Konya'::text, 'Kütahya'::text, 'Malatya'::text, 'Manisa'::text, 'Mardin'::text, 'Mersin'::text, 'Muğla'::text, 'Muş'::text, 'Nevşehir'::text, 'Niğde'::text, 'Ordu'::text, 'Osmaniye'::text, 'Rize'::text, 'Sakarya'::text, 'Samsun'::text, 'Siirt'::text, 'Sinop'::text, 'Sivas'::text, 'Şanlıurfa'::text, 'Şırnak'::text, 'Tekirdağ'::text, 'Tokat'::text, 'Trabzon'::text, 'Tunceli'::text, 'Uşak'::text, 'Van'::text, 'Yalova'::text, 'Yozgat'::text, 'Zonguldak'::text])))
 constraint public.listings.listings_to_district_check CHECK (((to_district IS NULL) OR ((char_length(to_district) >= 1) AND (char_length(to_district) <= 40))))
 constraint public.listings.listings_truck_capacity_required CHECK (((kind = 'load'::text) OR (amount IS NOT NULL)))
-constraint public.listings.listings_vehicle_check CHECK ((vehicle = ANY (ARRAY['Tır'::text, 'Kırkayak'::text, 'Kamyon'::text, 'Kamyonet'::text, 'Panelvan'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])))
+constraint public.listings.listings_vehicle_check CHECK (((vehicle = ANY (ARRAY['Tır'::text, 'Kırkayak'::text, 'Kamyon'::text, 'Kamyonet'::text, 'Panelvan'::text, 'Tanker'::text, 'Lowbed'::text, 'Konteyner'::text])) OR (wa_imported AND (kind = 'load'::text) AND (vehicle = ''::text))))
 constraint public.profiles.profiles_about_check CHECK ((char_length(about) <= 200))
 constraint public.profiles.profiles_account_type_check CHECK ((account_type = ANY (ARRAY['carrier'::text, 'owner'::text])))
 constraint public.profiles.profiles_city_check CHECK ((char_length(city) <= 40))
@@ -778,7 +779,7 @@ function private.listing_hold_flag_guard() returns trigger definer vol=v cfg=sea
 function private.listing_legal_hold_guard() returns trigger definer vol=v cfg=search_path="" body=82d4f11a66460961bd3aff3951185365
 function private.listing_owner_flag_init() returns trigger definer vol=v cfg=search_path="" body=bbcdae9aca5138db0aed511ef941eb52
 function private.listing_owner_flag_sync() returns trigger definer vol=v cfg=search_path="" body=4afdaa44c1a750c2b2be99a00264af1b
-function private.listing_quota() returns trigger definer vol=v cfg=search_path="" body=d3fe518da1b2a2aded0f76f88fcb9b75
+function private.listing_quota() returns trigger definer vol=v cfg=search_path="" body=eaae47ceca0d5259924c01c5bde7a8c2
 function private.listing_revision() returns trigger invoker vol=v cfg=search_path="" body=95e86df6194f26ebe95ccbf3a47e6f50
 function private.log_listing_write() returns trigger definer vol=v cfg=search_path="" body=3b3ece9f49bb17ebceabf6d25557492c
 function private.log_login() returns trigger definer vol=v cfg=search_path="" body=9a72a368cb13548209f929d932282ac8
@@ -806,11 +807,11 @@ function private.route_alert_actor() returns uuid definer vol=v cfg=search_path=
 function private.security_events_immutable() returns trigger invoker vol=v cfg=search_path="" body=7a670d33106d0452910608dbdee48585
 function private.storage_activity_guard() returns trigger definer vol=v cfg=search_path="" body=5b01313fa3de9834b54927d935980fa2
 function private.viewer_blocks_listing_owner(p_owner uuid) returns boolean definer vol=s cfg=search_path="" body=d429a40f224649f29be0f7fe1f1ce5c1
-function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=438f3ebf24416c939a0284391af140c2
+function private.wa_auto_publish(p_message text) returns integer definer vol=v cfg=search_path="" body=febdda4009cab749d82f7faa7259ae54
 function private.wa_listing_guard() returns trigger definer vol=v cfg=search_path="" body=b917be6cfee53bc96ef56ac1579340e4
 function private.wa_normalize_phone(raw text) returns text invoker vol=i cfg=search_path="" body=79dd0628cbe1d452a24ecfdf3469d74f
 function private.wa_redact_source(p_source_id bigint) returns boolean invoker vol=v cfg=search_path="" body=62758382021fcb19cebf394039e289f8
-function private.wa_safe_note(raw text) returns text invoker vol=i cfg=search_path="" body=bfa468f9514ddaeb330b270b507016b4
+function private.wa_safe_note(raw text) returns text invoker vol=i cfg=search_path="" body=1451e7cccaf6992a65adf7cb1717fcaa
 function public.nakgo_admin_live(p_kind text) returns jsonb definer vol=s cfg=search_path="" body=3e701ba4a3b8e7c04a8046116a4369a5
 function public.nakgo_admin_moderate(p_kind text, p_target text, p_action text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="";lock_timeout=5s body=7e3d50c4eb227d58ad1c6d8902301104
 function public.nakgo_admin_page(p_section text, p_offset integer, p_search text, p_filter text, p_query jsonb) returns jsonb definer vol=s cfg=search_path="" body=2ad5891dd7a7aec09f5d60abf86ba4e8
@@ -845,8 +846,8 @@ function public.nakgo_storage_cleanup_result(p_bucket text, p_path text, p_ok bo
 function public.nakgo_unblock_listing_owner(p_block_id uuid) returns void definer vol=v cfg=search_path="" body=dd4fc627a197c89c4667e9df86f454e6
 function public.nakgo_wa_claim() returns jsonb definer vol=v cfg=search_path="" body=8382c4447df9315bc8d62c3c0b2416ff
 function public.nakgo_wa_fail(p_id bigint, p_lease uuid) returns void definer vol=v cfg=search_path="" body=733733c1fded670285c6dd3118dae011
-function public.nakgo_wa_finish(p_id bigint, p_lease uuid, p_drafts jsonb) returns void definer vol=v cfg=search_path="" body=5b10a2f54060fe22886b6ae436af080f
-function public.nakgo_wa_ingest(p_messages jsonb) returns integer definer vol=v cfg=search_path="" body=330bb3867d3e9fd9110e110f3e0a4a9e
+function public.nakgo_wa_finish(p_id bigint, p_lease uuid, p_drafts jsonb) returns void definer vol=v cfg=search_path="" body=f7e2a0079de2d4c1c9f35d22a64b4c95
+function public.nakgo_wa_ingest(p_messages jsonb) returns integer definer vol=v cfg=search_path="" body=6398d2f9d2e86f811857ef9e6a2fa2f3
 function public.nakgo_wa_permission(p_message_id text, p_phone text, p_basis text, p_until timestamp with time zone, p_active boolean) returns integer definer vol=v cfg=search_path="" body=c78b5fe29f7312a30617dcc0e737da5a
 grant public.listing_favorites authenticated SELECT
 grant public.profiles authenticated SELECT
@@ -940,6 +941,7 @@ index public.listing_favorites_listing CREATE INDEX listing_favorites_listing ON
 index public.listing_favorites_pkey CREATE UNIQUE INDEX listing_favorites_pkey ON public.listing_favorites USING btree (user_id, listing_id)
 index public.listings_active_expires CREATE INDEX listings_active_expires ON public.listings USING btree (expires_at) WHERE (status = 'active'::text)
 index public.listings_active_route CREATE INDEX listings_active_route ON public.listings USING btree (kind, from_city, to_city, available_on) WHERE (status = 'active'::text)
+index public.listings_manual_owner_active CREATE INDEX listings_manual_owner_active ON public.listings USING btree (owner_id, expires_at) WHERE ((status = 'active'::text) AND (NOT wa_imported))
 index public.listings_owner_created CREATE INDEX listings_owner_created ON public.listings USING btree (owner_id, created_at DESC)
 index public.listings_pkey CREATE UNIQUE INDEX listings_pkey ON public.listings USING btree (id)
 index public.listings_unredacted CREATE INDEX listings_unredacted ON public.listings USING btree (id) WHERE (redacted_at IS NULL)
