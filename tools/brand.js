@@ -42,9 +42,9 @@ function sample(x,y,k){
  const at=(px,py)=>{const i=(py*source.w+px)*source.channels,a=source.channels===4?source.pixels[i+3]:255;return k===3?a:source.pixels[i+k]*a/255};
  return (at(x0,y0)*(1-fx)+at(x1,y0)*fx)*(1-fy)+(at(x0,y1)*(1-fx)+at(x1,y1)*fx)*fy;
 }
-function render(w,h,crop,coverage=1,background=null){
+function render(w,h,crop,coverage=1,background=null,rgb=false){
  const [sx,sy,sw,sh]=frame(crop),scale=Math.min(w/sw,h/sh)*coverage,dw=sw*scale,dh=sh*scale,ox=(w-dw)/2,oy=(h-dh)/2;
- const raw=Buffer.alloc(h*(w*4+1));
+ const channels=rgb?3:4,raw=Buffer.alloc(h*(w*channels+1));
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const sum=[0,0,0,0];
   for(let ay=0;ay<2;ay++)for(let ax=0;ax<2;ax++){
@@ -52,16 +52,25 @@ function render(w,h,crop,coverage=1,background=null){
    if(px<ox||px>=ox+dw||py<oy||py>=oy+dh)continue;
    for(let k=0;k<4;k++)sum[k]+=sample(sx+(px-ox)/scale-.5,sy+(py-oy)/scale-.5,k);
   }
-  const a=sum[3]/4,off=y*(w*4+1)+1+x*4;
+  const a=sum[3]/4,off=y*(w*channels+1)+1+x*channels;
   for(let k=0;k<3;k++)raw[off+k]=Math.round(background?sum[k]/4+background[k]*(1-a/255):a?sum[k]*255/sum[3]:0);
-  raw[off+3]=background?255:Math.round(a);
+  if(!rgb)raw[off+3]=background?255:Math.round(a);
  }
- const hdr=Buffer.alloc(13);hdr.writeUInt32BE(w,0);hdr.writeUInt32BE(h,4);hdr[8]=8;hdr[9]=6;
+ const hdr=Buffer.alloc(13);hdr.writeUInt32BE(w,0);hdr.writeUInt32BE(h,4);hdr[8]=8;hdr[9]=rgb?2:6;
  return Buffer.concat([signature,chunk('IHDR',hdr),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 const output=path.join(root,'icons');fs.mkdirSync(output,{recursive:true});
 // Simgeler beyaz zeminde (logonun özgün zemini); maskable'da logo güvenli merkez alanında kalır.
 const white=[255,255,255];
+if(process.argv[2]==='--ios'){
+ const assets=path.join(root,'ios/App/App/Assets.xcassets');
+ fs.writeFileSync(path.join(assets,'AppIcon.appiconset/AppIcon-512@2x.png'),render(1024,1024,layout.mark,.76,white,true));
+ const splash=path.join(assets,'Splash.imageset');
+ for(const image of require(path.join(splash,'Contents.json')).images){
+  const size=128*parseInt(image.scale,10);
+  fs.writeFileSync(path.join(splash,image.filename),render(size,size,layout.mark,.76,white,true));
+ }
+}else{
 for(const [name,size,coverage]of [['icon-192.png',192,.76],['icon-512.png',512,.76],['icon-maskable-512.png',512,.55],['apple-touch-icon.png',180,.76]])fs.writeFileSync(path.join(output,name),render(size,size,layout.mark,coverage,white));
 // Uygulama içi işaret: açık yüzeylerde özgün renkler, koyu yüzeylerde (üst çubuk, açılış, karşılama) açık N.
 fs.writeFileSync(path.join(output,'brand-logo.png'),render(480,480,layout.mark));
@@ -70,3 +79,4 @@ fs.writeFileSync(path.join(output,'brand-logo-light.png'),render(480,480,layout.
 const icon=fs.readFileSync(path.join(output,'icon-192.png')).toString('base64');
 fs.writeFileSync(path.join(output,'icon.svg'),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><image width="192" height="192" href="data:image/png;base64,'+icon+'"/></svg>\n');
 console.log('NakGo logosu ve simgeleri assets/brand/logo-transparent*.png kaynaklarından üretildi.');
+}

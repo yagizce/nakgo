@@ -15,6 +15,9 @@
     "map": "node tools/dev.js map",
     "logo": "node tools/brand.js",
     "mobile:prepare": "node tools/dev.js www",
+    "mobile:prepare:android-dev": "node tools/android-dev.cjs",
+    "mobile:prepare:ios-dev": "node tools/android-dev.cjs ios && node tools/brand.js --ios && python tools/ios-check.py",
+    "test:ios-webkit": "python tools/android-dev-smoke.py --ios-webkit",
     "test:static": "node tests/gate/static.js && python tests/gate/static_html.py",
     "test:gate": "node --test tests/gate/control.test.js",
     "test:browser": "python tests/gate/browser.py",
@@ -27,5 +30,13 @@
   "engines": {
     "node": "24.x"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2"
+  }
 }

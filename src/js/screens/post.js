@@ -51,6 +51,7 @@ function renderPost(m) {
             bindDistricts();
             const publishButton = $("#go");
             publishButton.onclick = async () => {
+                if(appSettings.maintenance)return toast("Bakım sırasında ilan yayımlanamaz.");
                 if (tab !== "post" || $("#go") !== publishButton) return;
                 if(publishButton.disabled)return;
                 if(nakgoMarket.active()) {
@@ -87,6 +88,7 @@ function renderPost(m) {
         $("#d-today").onclick = () => { const d = $("#d"); d.value = "Bugün"; capturePostDraft(); d.focus(); };
         const publishButton = $("#go");
         publishButton.onclick = async () => {
+                if(appSettings.maintenance)return toast("Bakım sırasında ilan yayımlanamaz.");
             if (tab !== "post" || $("#go") !== publishButton) return;
             const l = { ...postValues(), id: Date.now(), note: $("#n").value.trim().slice(0,1000), owner: myCar.displayName || myName || "Ben" };
             if (myCar.phone)
