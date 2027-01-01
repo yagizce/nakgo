@@ -310,7 +310,8 @@ const ownState = (it, kind) => {
     const off = it.closed || expired(it, kind);
     if (!off) {
         const left = it._remote && Number.isFinite(it.expiresAt) ? it.expiresAt - Date.now() : 0;
-        const h = Math.floor(left / 36e5), m = Math.max(1, Math.ceil(left % 36e5 / 6e4));
+        const minutes = Math.ceil(left / 6e4);
+        const h = Math.floor(minutes / 60), m = minutes % 60;
         return { off, text: left > 0 ? "Yayında · " + (h ? h + " sa " : "") + m + " dk kaldı" : "Yayında" };
     }
     return { off, text: it._remote && !it.shut ? "Süresi doldu" : it.closed ? "Kapattın" : "Süresi doldu" };
