@@ -4,6 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
+ACCESS_BOUNDARIES = ROOT / 'supabase/migrations/20261231193000_admin_access_boundaries.sql'
 MOCK = """()=>{
  const U=(id,name,extra={})=>({id,display_name:name,account_type:'carrier',city:'İzmir',created_at:'2026-11-01T09:00:00Z',listings:1,revision:4,suspended:false,protected:false,owner:false,is_self:false,banned:false,deleted_at:null,verified:true,...extra});
  window.users=[U('00000000-0000-4000-8000-000000000001','Ben',{protected:true,owner:true,is_self:true}),U('00000000-0000-4000-8000-000000000002','Ekip',{protected:true}),
@@ -57,7 +58,7 @@ def main():
         page.wait_for_timeout(200)
         assert page.evaluate('window.moderated.at(-1)') == ['user', '00000000-0000-4000-8000-000000000004', 'unban', 'İtiraz kabul edildi', 4]
 
-        # Normal kullanıcı: engelle, yönetici yap, sil (SİL yazmadan gönderilmez).
+        # Normal kullanıcı: engelle, rol sözleşmesini doğrula ve açık onayla sil.
         detail(page, 'Normal')
         page.locator('.adm-detail [data-admin-do="ban"]').click()
         expect(page.locator('.adm-summary').last).to_contain_text('giriş kapanır')
@@ -66,13 +67,19 @@ def main():
         page.wait_for_timeout(200)
         assert page.evaluate('window.moderated.at(-1)')[2] == 'ban'
         detail(page, 'Normal')
-        page.locator('.adm-detail [data-admin-do="grant_admin"]').click()
-        expect(page.locator('.adm-summary').last).to_contain_text('tüm yetkileri')
-        page.locator('#admin-reason').fill('Ekibe katıldı')
-        page.locator('#admin-submit').click()
-        page.wait_for_timeout(200)
-        assert page.evaluate('window.moderated.at(-1)')[2] == 'grant_admin'
-        detail(page, 'Normal')
+        appoint = page.locator('.adm-detail [data-admin-do="grant_admin"]')
+        if ACCESS_BOUNDARIES.is_file():
+            expect(appoint).to_have_count(0)
+            assert not page.evaluate("window.moderated.some(args => args[2] === 'grant_admin')")
+        else:
+            # Retain the legacy assertion while the migration is pending on main.
+            appoint.click()
+            expect(page.locator('.adm-summary').last).to_contain_text('tüm yetkileri')
+            page.locator('#admin-reason').fill('Ekibe katıldı')
+            page.locator('#admin-submit').click()
+            page.wait_for_timeout(200)
+            assert page.evaluate('window.moderated.at(-1)')[2] == 'grant_admin'
+            detail(page, 'Normal')
         page.locator('.adm-detail [data-admin-do="delete"]').click()
         expect(page.locator('.adm-summary').last).to_contain_text('1 yıl saklanır')
         page.locator('#admin-reason').fill('Kullanıcı talebi')
