@@ -8,7 +8,7 @@ export default {
   if(req.method!=='GET'&&req.method!=='HEAD')return reply(405);
   if(u.pathname==='/api/auth/config'){
    if(!/^sb_publishable_[a-zA-Z0-9_-]{16,200}$/.test(env.SUPABASE_PUBLISHABLE_KEY||''))return reply(503);
-   return reply(200,{api:'v0',enabled:true,marketplaceEnabled:true,url:project,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
+   return reply(200,{surface:'admin',api:'v0',enabled:true,marketplaceEnabled:true,url:project,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
   }
   if(u.pathname.startsWith('/api/'))return reply(404);
   return env.ASSETS.fetch(req);

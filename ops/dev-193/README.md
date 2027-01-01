@@ -27,6 +27,15 @@ Cloudflare hedefleri nakgo-193-dev ve nakgo-admin-193-dev.
 Önceki Worker sürümüne geri dönülebilir. Dağıtım için mevcut DEV
 bağlantı değeri korunur. Anahtarlar ve derleme çıktıları Git’e alınmaz.
 
+Her Worker ve kendi statik paketi birlikte sürümlenir. Geri dönüşte de
+aynı çift geri alınır. Yeni istemci, config yanıtındaki surface değeri
+eksik veya yanlışsa oturum açmaz. Önceki istemci bu alanı denetlemez.
+Temiz kopyada iki derlemeden sonra ops/dev-193 içinden
+`node separation.test.mjs` ve `python separation_browser.py ../../www/supabase.js`
+çalıştır. SDK için mobil hazırlığın ürettiği dosyayı kullan. Tarayıcı testi
+dosyanın bütünlüğünü doğrular ve yalnız sentetik yanıt kullanır.
+Canlı ortamda Access, tek yönetici ve veritabanı izinleri ayrıca doğrulanmalı.
+
 ### Veri kaynakları
 
 Kullanıcı profili mevcut destek bağlantısını kullanır. Yönetici paneli

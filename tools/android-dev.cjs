@@ -15,19 +15,32 @@ function replace(html, before, after) {
     return html.replace(before, () => after);
 }
 
-async function buildAndroidDev() {
+// Both mobile shells share the same locked DEV client and DevLinks contract.
+async function buildMobileDev() {
+    const platform = process.argv[2] ?? 'android';
+    assert(['android', 'ios'].includes(platform) && process.argv.length <= 3, 'Unexpected platform');
     const response = await fetch(configUrl, { redirect: 'error', signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('DEV Auth configuration unavailable');
     const { url, publishableKey, enabled, marketplaceEnabled, api } = await response.json();
     assert(url === dev && /^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(publishableKey)
         && enabled === true && marketplaceEnabled === true && api === 'v0', 'Unexpected DEV Auth configuration');
     const devConfig = { url, publishableKey, enabled, marketplaceEnabled, api };
+    const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js';
+    const responseSdk = await fetch(sdkUrl, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+    assert(responseSdk.ok, 'Cannot fetch Android SDK dependency');
+    const sdk = Buffer.from(await responseSdk.arrayBuffer());
+    const sri = 'sha384-' + require('node:crypto').createHash('sha384').update(sdk).digest('base64');
 
     execFileSync(process.execPath, ['tools/dev.js', 'www'], {
         cwd: root, env: { ...process.env, NAKGO_WWW: path.join(root, 'www') }, stdio: 'inherit'
     });
 
     let html = fs.readFileSync(outfile, 'utf8').replaceAll('\r\n', '\n');
+    assert(html.includes(`script.integrity = '${sri}'`), 'Unexpected Supabase SDK checksum');
+    html = replace(html, sdkUrl, '/supabase.js');
+    html = html.replaceAll('https://nakgo.vercel.app/', new URL('/', configUrl).href);
+    assert(!html.includes('nakgo.vercel.app'), 'Non-DEV link');
+    fs.writeFileSync(path.join(root, 'www', 'supabase.js'), sdk);
     html = replace(html, "window.fetch('/api/auth/config', {cache:'no-store', signal:timeoutSignal(8000)})",
         `Promise.resolve(Response.json(${JSON.stringify(devConfig)}))`);
     html = replace(html, 'if (!configOK(config)) return endBoot();',
@@ -99,8 +112,18 @@ async function buildAndroidDev() {
     })();
     function liveFuelPrice(city) {`);
     html = replace(html, 'fetch("/api/fuel-price?city=" + encodeURIComponent(city))', 'androidFuel(city)');
+    if (platform === 'ios') {
+        // Capacitor uses a custom scheme. A serialized opaque origin cannot be a URL base.
+        html = replace(html, "new URL('/?'+address.hash.slice(1),location.origin).searchParams",
+            "new URLSearchParams(address.hash.slice(1))");
+        html = replace(html, "new URL('/', location.origin).href", "new URL('/', location.href).href");
+        html = replace(html, '<script>', `<script>
+if (!Response.json) Response.json = data => new Response(JSON.stringify(data), {
+    headers: {'Content-Type': 'application/json'}
+});`);
+    }
     const policy = require('../vercel.json').headers[0].headers.find(h => h.key === 'Content-Security-Policy').value
-        .replace(/script-src [^;]+/, () => scriptSrc(html))
+        .replace(/script-src [^;]+/, () => scriptSrc(html).replace(' https://cdn.jsdelivr.net', ''))
         .replace(/style-src [^;]+/, () => styleSrc(html))
         .replace(/connect-src [^;]+/, `connect-src 'self' ${dev}`)
         .replace('; frame-ancestors \'self\'', '');
@@ -111,12 +134,21 @@ async function buildAndroidDev() {
     const nativeConfig = require('../capacitor.config.json');
     assert.equal(nativeConfig.server.androidScheme, 'https');
     assert(!nativeConfig.server.url && !nativeConfig.server.allowNavigation && !nativeConfig.server.cleartext);
-    execFileSync(process.execPath, ['node_modules/@capacitor/cli/bin/capacitor', 'sync', 'android'], {
+    execFileSync(process.execPath, ['node_modules/@capacitor/cli/bin/capacitor', 'sync', platform], {
         cwd: root, stdio: 'inherit'
     });
+    if (platform === 'ios') {
+        const file = path.join(root, 'ios/App/App/capacitor.config.json');
+        const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+        config.appId = 'com.nakgo.app.dev';
+        config.appName = 'NakGo DEV';
+        config.loggingBehavior = 'none';
+        config.ios.webContentsDebuggingEnabled = false;
+        fs.writeFileSync(file, JSON.stringify(config, null, 2));
+    }
 }
 
-buildAndroidDev().catch(error => {
+buildMobileDev().catch(error => {
     console.error(error.message);
     process.exitCode = 1;
 });

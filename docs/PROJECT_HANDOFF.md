@@ -9,6 +9,16 @@ vermez. Bir sonraki ürün/entegrasyon işini kullanıcı ayrıca belirleyecekti
 
 ### Birleşik yayın hazırlığı
 
+Yerel yayın adayı #203 üzerine mobil hazırlıkları, ayrı web ve yönetici paketlerini,
+[SMS provasını](../ops/sms-rehearsal/README.md), [gizlilik taslağını](../ops/privacy-rehearsal/README.md)
+ve [kapasite testlerini](../ops/capacity/README.md) ekler. SMS girişi etkinleştirilmedi.
+Ortak şema için yedinci adım `20270101010000_panel_metrics_cost.sql`.
+Farklı tarih sütunları olan hedefe doğrudan uygulama. Yönetici atama kapalıdır.
+Yerel testler uzak ortam kabulü veya yayın yetkisi sağlamaz.
+
+Yerel [iOS DEV hazırlığı](ios-dev.md) WebKit ile sınandı. Mac derlemesi ve fiziksel cihaz kabulü bekliyor.
+Yerel [DEV web ve panel ayrımı](../ops/dev-193/README.md) iki Worker ve sentetik oturumlarla sınandı. Uzak dağıtım yapılmadı.
+
 #196, #197, #201 ve #202 aynı inceleme paketinde. Android, sahip işlemleri için
 mevcut RPC'leri kullanır. İlanlarım v1 istemcisi v0 ile aynı alanları gösterir.
 [Android imzalama](android-play.md) ve [hesap silme](../ops/account-deletion-dev/README.md)

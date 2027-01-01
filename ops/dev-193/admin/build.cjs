@@ -9,6 +9,10 @@ let html=build();
 assert.equal(html,fs.readFileSync(path.join(root,'index.html'),'utf8').replaceAll('\r\n','\n'));
 function once(pattern,value){assert.equal(html.split(pattern).length,2,pattern);html=html.replace(pattern,()=>value);}
 require("./source-preview.cjs")(once);
+once('href="https://nakgo.vercel.app/"','href="https://nakgo-admin-193-dev.yagizyedek8.workers.dev/"');
+once('const APPURL = "https://nakgo.vercel.app/";','const APPURL = "https://nakgo-193-dev.yagizyedek8.workers.dev/";');
+once('if(/^admin\\./.test(location.hostname))',"if(location.hostname==='nakgo-admin-193-dev.yagizyedek8.workers.dev')");
+assert(!html.includes('nakgo.vercel.app'));
 if(operations)require("./ops-adapter.cjs")(once);
 const cols=html.match(/const listingColumns='([^']+)'/)[1];
 const safe=cols.split(',').filter(k=>!['owner_label','contact_consent'].includes(k));
@@ -54,6 +58,8 @@ function previewFetch(input,init={}){
 const adapter=operations?previewFetch.toString():previewFetch.toString().replace('admin_tools|','');
 once('client = window.supabase.createClient(config.url,config.publishableKey, {auth:{','client = window.supabase.createClient(config.url,config.publishableKey, {global:{fetch:'+adapter+'},auth:{');
 once('detectSessionInUrl:true','detectSessionInUrl:false');
+once('if (!configOK(config)) return endBoot();',
+ "if (!configOK(config) || config.surface!=='admin' || config.url!=='https://axkotffqrsddbrazhcwj.supabase.co' || location.origin!=='https://nakgo-admin-193-dev.yagizyedek8.workers.dev') return endBoot();");
 once(html.match(/const ADMIN_HOST = [^;]+;/)[0],"const ADMIN_HOST = location.hostname==='nakgo-admin-193-dev.yagizyedek8.workers.dev';");
 once('</style>', '#admin-signin,.adm-login-or{display:none!important}</style>');
 once("function openAuth(kind='signin') {","function openAuth(kind='signin') { if(kind!=='signin')return toast('DEV · Yalnız mevcut hesapla giriş');");

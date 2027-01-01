@@ -1,0 +1,47 @@
+state.user = {id:user.id, email:user.email || '', ...(user.phone_confirmed_at && user.phone ? {verifiedPhone:'+' + user.phone.replace(/^\+/, '')} : {})};
+state.phoneRehearsal = archiveDev && config.phoneRehearsal===true;
+            if(state.phoneRehearsal)state.siteKey=config.siteKey;
+            state.phoneAuth = !archiveDev || (typeof ADMIN_HOST !== 'undefined' && ADMIN_HOST) ? '' : config.phoneAuth;
+            state.smsOnly = ['sms','sms-register'].includes(state.phoneAuth);
+
+async function phoneOtp(phone, account, token, challenge) {
+        const linking = account != null;
+        const validContext = () => !state.recovery && state.checked && (linking
+            ? state.phoneAuth === 'link' && state.user?.id === account && !state.user.verifiedPhone
+            : state.smsOnly && !state.user);
+        if (!validContext() || typeof phone !== 'string' || !/^\+905\d{9}$/.test(phone)) throw Error('Invalid context');
+        const auth = requireClient().auth;
+        if (linking) {
+            const current = await auth.getUser();
+            if (current.error || current.data.user?.id !== account || current.data.user.is_anonymous || current.data.user.phone_confirmed_at || !validContext())
+                throw Error('Session changed');
+        }
+        if (state.phoneRehearsal) {
+            if(!linking || token!==undefined || !challenge)throw Error('Challenge required');
+            const {data,error}=await auth.getSession();
+            if(error || data.session?.user?.id!==account || !data.session.access_token || !validContext())throw Error('Session changed');
+            const res=await window.fetch('/api/auth/phone-check',{method:'POST',redirect:'error',cache:'no-store',
+                signal:timeoutSignal(10000),headers:{Authorization:'Bearer '+data.session.access_token,
+                    'X-Nakgo-Account':account,'X-Nakgo-Turnstile':challenge}});
+            const verdict=await res.json();
+            if(!res.ok || verdict.rehearsal!==true || !validContext())
+                throw Object.assign(Error('Challenge failed'),{stage:verdict.stage||'request'});
+            return {rehearsal:true};
+        }
+        if (token === undefined) {
+            const {error} = linking ? await auth.updateUser({phone})
+                : await auth.signInWithOtp({phone, options:{channel:'sms',shouldCreateUser:state.phoneAuth==='sms-register'}});
+            if (error) throw error;
+            return;
+        }
+        if (typeof token !== 'string' || !/^\d{6}$/.test(token)) throw Error('Invalid code');
+        const {data,error} = await auth.verifyOtp({phone, token, type:linking ? 'phone_change' : 'sms'});
+        if (error) throw error;
+        if (!data?.user?.id || data.user.is_anonymous || (linking && data.user.id !== account)) throw Error('Session changed');
+        // SIGNED_IN may supersede the first refresh. Only retry the read, never the OTP.
+        const expected = revision + 1;
+        await sync();
+        if (revision !== expected && !state.recovery && (!state.user || state.user.id === data.user.id)) await sync();
+        if (state.recovery || state.user?.id !== data.user.id ||
+            state.user.verifiedPhone !== phone) throw Error('Phone not verified');
+    }

@@ -817,7 +817,7 @@ function public.nakgo_admin_page(p_section text, p_offset integer, p_search text
 function public.nakgo_admin_report_set(p_id bigint, p_status text, p_reason text, p_revision bigint) returns jsonb definer vol=v cfg=search_path="" body=e327af8b349aeaba0731b50d1f631047
 function public.nakgo_admin_reports(p_status text, p_offset integer) returns jsonb definer vol=s cfg=search_path="" body=f6c74b6d0b781f592fac02b71c8adb39
 function public.nakgo_admin_role() returns boolean definer vol=s cfg=search_path="" body=3484c96cb778dbff7bb4b0b2710f574e
-function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=28e64f4e95179a547eca05fd76baf912
+function public.nakgo_admin_tools(p_op text, p_data jsonb) returns jsonb definer vol=v cfg=search_path="" body=7e8852441759cfbcbe97ce3c63533c7d
 function public.nakgo_app_settings() returns jsonb definer vol=s cfg=search_path="" body=557cd7021fb1f794267b4b161d426e6e
 function public.nakgo_block_listing_owner(p_listing_id bigint) returns uuid definer vol=v cfg=search_path="" body=53dc2e5ff8db4cc65f1dfa4c66dc6a00
 function public.nakgo_delete_my_account() returns jsonb definer vol=v cfg=search_path="" body=fc782511c235263fe82efc297e67effa
@@ -828,7 +828,7 @@ function public.nakgo_listing_contact(p_id bigint, p_channel text) returns text 
 function public.nakgo_listing_items_valid(items jsonb) returns boolean invoker vol=i cfg=search_path="" body=7e921d4beda13a6780a0f057f3a61e2d
 function public.nakgo_listing_set_active(p_id bigint, p_active boolean) returns jsonb definer vol=v cfg=search_path="" body=7a89dfba4264c8077aca5875c43e84cd
 function public.nakgo_listing_write_guard() returns trigger invoker vol=v cfg=search_path="" body=830e1160dbfa7adf2720b01c9d59ba49
-function public.nakgo_my_listings(p_before bigint) returns jsonb definer vol=s cfg=search_path="" body=655c7c184feea9962d617480d853bfc1
+function public.nakgo_my_listings(p_before bigint) returns jsonb definer vol=s cfg=search_path="" body=6a217edb60b012f0b90a2ffbe1b70f30
 function public.nakgo_privacy_queue() returns jsonb definer vol=s cfg=search_path="" body=56d0416f8206631b1142d7867fb2a8e2
 function public.nakgo_privacy_request(p_kind text) returns jsonb definer vol=v cfg=search_path="" body=89c3486cbf7bd296a64251287e33308a
 function public.nakgo_privacy_requests() returns jsonb definer vol=s cfg=search_path="" body=b40746fc1d3ef3ec0af4ba19da0ce36a

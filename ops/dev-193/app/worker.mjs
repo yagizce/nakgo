@@ -11,7 +11,7 @@ export default {
   if(u.pathname==='/api/fuel-price'&&req.method==='GET')return fuel(req);
   if(u.pathname==='/api/auth/config'){
    if(!/^sb_publishable_[a-zA-Z0-9_-]{16,200}$/.test(env.SUPABASE_PUBLISHABLE_KEY||''))return reply(503);
-   return reply(200,{api:'v0',enabled:true,marketplaceEnabled:true,url:project,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
+   return reply(200,{surface:'app',api:'v0',enabled:true,marketplaceEnabled:true,url:project,publishableKey:env.SUPABASE_PUBLISHABLE_KEY});
   }
   if(u.pathname.startsWith('/api/'))return reply(404);
   return env.ASSETS.fetch(req);
