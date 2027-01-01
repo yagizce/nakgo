@@ -5,8 +5,6 @@ declare admin uuid:=(select user_id from private.admin_members where active limi
  t0 timestamptz:=statement_timestamp(); today date:=(statement_timestamp() at time zone 'Europe/Istanbul')::date;
 begin
  if admin is null then raise exception 'One administrator required'; end if;
- -- This fixture exercises the authorized view. Its capability rolls back with the test.
- insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases') on conflict do nothing;
  insert into auth.users(id,email_confirmed_at) values(owner,t0);
  perform set_config('request.jwt.claim.sub',owner::text,true);
  perform set_config('request.headers','{"x-forwarded-for":"198.51.100.4"}',true);
@@ -29,6 +27,18 @@ begin
  if jsonb_array_length(rows)<>1 or (rows->0->>'id')::bigint<>ids[3] then raise exception 'FAIL state filter'; end if;
  rows:=public.nakgo_admin_page('listings',0,'','',jsonb_build_object('id',ids[2]::text));
  if jsonb_array_length(rows)<>1 or (rows->0->>'id')::bigint<>ids[2] then raise exception 'FAIL id filter'; end if;
+ -- The new schema requires explicit privacy access for user-list tests.
+ if to_regclass('private.data_access_grants') is not null then
+  delete from private.data_access_grants where user_id=admin and capability='privacy_cases';
+  set local role authenticated;
+  begin
+   perform public.nakgo_admin_page('users',0,'');
+   raise exception 'FAIL user list without privacy capability';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases');
+ end if;
  rows:=public.nakgo_admin_page('users',0,'','',jsonb_build_object('user',owner::text));
  if jsonb_array_length(rows)<>1 then raise exception 'FAIL owner link'; end if;
  begin perform public.nakgo_admin_page('listings',0,'','','{"id":"1 or 1=1"}');raise exception 'FAIL bad id accepted';exception when invalid_parameter_value then null;end;

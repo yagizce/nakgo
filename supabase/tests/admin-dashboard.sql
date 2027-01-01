@@ -5,8 +5,6 @@ declare admin uuid:=(select user_id from private.admin_members where active limi
  before jsonb; before_total int;
 begin
  if admin is null then raise exception 'One administrator required'; end if;
- -- This fixture exercises the authorized view. Its capability rolls back with the test.
- insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases') on conflict do nothing;
  insert into auth.users(id,email_confirmed_at) values(owner,t0);
  perform set_config('request.jwt.claim.sub',owner::text,true);
  insert into public.profiles(id,display_name,account_type) values(owner,'Synthetic dashboard owner','carrier');
@@ -41,6 +39,18 @@ begin
   then raise exception 'FAIL expired filter'; end if;
  rows:=public.nakgo_admin_page('listings',0,'Synthetic owner','');
  if (select count(*) from jsonb_array_elements(rows) r where (r->>'id')::bigint=any(ids))<>5 or rows::text like '%contact_phone%' then raise exception 'FAIL listing rows'; end if;
+ -- The new schema requires explicit privacy access for user-list tests.
+ if to_regclass('private.data_access_grants') is not null then
+  delete from private.data_access_grants where user_id=admin and capability='privacy_cases';
+  set local role authenticated;
+  begin
+   perform public.nakgo_admin_page('users',0,'');
+   raise exception 'FAIL user list without privacy capability';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases');
+ end if;
  rows:=public.nakgo_admin_page('users',0,'Synthetic dashboard','carrier');
  if jsonb_array_length(rows)<>1 or (rows->0->>'listings')::int<>5 or rows::text like '%"phone"%' then raise exception 'FAIL user rows %',rows; end if;
  rows:=public.nakgo_admin_page('stats');
