@@ -3,6 +3,7 @@ begin;
 do $$
 declare admin uuid:=(select user_id from private.admin_members where active limit 1); u1 uuid:=gen_random_uuid(); u2 uuid:=gen_random_uuid(); u3 uuid:=gen_random_uuid();
  l1 bigint; l2 bigint; r jsonb; o jsonb; t0 timestamptz:=statement_timestamp(); c jsonb;
+ single_admin_contract boolean:=to_regclass('private.data_access_grants') is not null;
 begin
  if admin is null then raise exception 'One administrator required'; end if;
  update private.admin_members set owner=true where user_id=admin;
@@ -25,9 +26,22 @@ begin
  reset role;
 
  perform set_config('request.jwt.claim.sub',admin::text,true);
- -- Appoint: only verified, active accounts; the new administrator gets full access and can appoint others.
- begin perform public.nakgo_admin_moderate('user',u3::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL unverified admin';exception when invalid_parameter_value then null;end;
- perform public.nakgo_admin_moderate('user',u2::text,'grant_admin','Ekip arkadaşı',0);
+ if single_admin_contract then
+  set local role authenticated;
+  begin perform public.nakgo_admin_moderate('user',u3::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL unverified appointment';exception when insufficient_privilege then null;end;
+  begin perform public.nakgo_admin_moderate('user',u2::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL second administrator appointed';exception when insufficient_privilege then null;end;
+  reset role;
+  if exists(select 1 from private.admin_members where user_id in (u2,u3))
+     or exists(select 1 from private.admin_audit where target in (u2::text,u3::text) and action='grant_admin') then
+   raise exception 'FAIL denied appointment changed state';
+  end if;
+  -- Simulate a preexisting membership to keep protection and revocation coverage.
+  insert into private.admin_members(user_id,active,granted_by) values(u2,true,admin);
+  insert into private.account_moderation(user_id,revision) values(u2,1);
+ else
+  begin perform public.nakgo_admin_moderate('user',u3::text,'grant_admin','Deneme yetki',0);raise exception 'FAIL unverified admin';exception when invalid_parameter_value then null;end;
+  perform public.nakgo_admin_moderate('user',u2::text,'grant_admin','Ekip arkadaşı',0);
+ end if;
  perform set_config('request.jwt.claim.sub',u2::text,true);
  if not public.nakgo_admin_role() then raise exception 'FAIL appointed admin role'; end if;
  o:=public.nakgo_admin_page('overview',0,'');
@@ -48,6 +62,14 @@ begin
 
  -- Permanent ban: sign-in blocked, sessions end, listings close, no activity; unban reverses the lock.
  perform set_config('request.jwt.claim.sub',admin::text,true);
+ if single_admin_contract then
+  -- Revoke any preexisting fixture grant before asserting the denial.
+  delete from private.data_access_grants where user_id=admin and capability='privacy_cases';
+  set local role authenticated;
+  begin perform public.nakgo_admin_page('users',0,'','banned');raise exception 'FAIL user list without privacy capability';exception when insufficient_privilege then null;end;
+  reset role;
+  insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases');
+ end if;
  perform public.nakgo_admin_moderate('user',u2::text,'ban','Sahte ilanlar',2);
  if not exists(select 1 from auth.users where id=u2 and banned_until>now()+interval '50 years') then raise exception 'FAIL ban lock'; end if;
  if to_regclass('auth.refresh_tokens') is not null then execute 'select count(*) from auth.refresh_tokens where user_id=$1' into c using u2::text; if c::int<>0 then raise exception 'FAIL tokens kept'; end if; end if;
