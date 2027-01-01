@@ -23,6 +23,18 @@ begin
  if not (o#>'{periods,day,routes}') @> '[{"route":"Hakkari → Ardahan","count":4}]' then raise exception 'FAIL routes %',o#>'{periods,day,routes}'; end if;
  if (o#>>'{vehicle_users,kamyonet}')::int<>(before#>>'{vehicle_users,kamyonet}')::int+1 or o->'yesterday' is null then raise exception 'FAIL vehicle users'; end if;
  if (o#>'{periods,day,routes}')::text ~ '(phone|owner|label|@)' then raise exception 'FAIL routes carry personal data'; end if;
+ -- The new schema requires explicit privacy access for user-list tests.
+ if to_regclass('private.data_access_grants') is not null then
+  delete from private.data_access_grants where user_id=admin and capability='privacy_cases';
+  set local role authenticated;
+  begin
+   perform public.nakgo_admin_page('users',0,'');
+   raise exception 'FAIL user list without privacy capability';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases');
+ end if;
  rows:=public.nakgo_admin_page('users',0,'Synthetic summary','kamyonet');
  if jsonb_array_length(rows)<>1 or not (rows->0->'vehicles') @> '["Kamyonet"]' then raise exception 'FAIL vehicle filter %',rows; end if;
  if jsonb_array_length(public.nakgo_admin_page('users',0,'Synthetic summary','tir'))<>0 then raise exception 'FAIL tir filter'; end if;
