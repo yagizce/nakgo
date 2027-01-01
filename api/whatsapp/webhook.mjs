@@ -1,5 +1,8 @@
 import webhook from '../../server/whatsapp/webhook.cjs';
-// Web Request/Response ham gövdeyi korur. Production'a unsigned mock seçeneği verilmez.
-const handle=webhook.createWebhook();
+import store from '../../server/whatsapp/store.cjs';
+const handle = webhook.createWebhook({
+  groupsOnly:true,
+  ingest:messages=>store.createStore().enqueue(messages)
+});
 export const GET=handle;
 export const POST=handle;

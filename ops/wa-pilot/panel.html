@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NakGo · WhatsApp test paneli</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f6f5;color:#10393e;font:15px/1.5 system-ui,sans-serif}
+main,header>div{width:min(1060px,92%);margin:auto}
+header{background:linear-gradient(115deg,#042731,#07545a);color:white;padding:22px 0 32px}
+nav,.line{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+nav{font-size:24px;font-weight:850;letter-spacing:-1px}span{color:#50d8cd}
+small{font-size:12px;letter-spacing:.4px;font-weight:600}
+nav small{border:1px solid #6ab8b7;border-radius:30px;padding:6px 13px;color:#cef9f5}
+h1{font-size:clamp(24px,4vw,34px);margin:30px 0 0;letter-spacing:-1px}
+header p{margin:4px 0 0;color:#c2e4e4}
+h2{margin:0;font-size:19px}h3{margin:0;font-size:16px}
+main{padding:24px 0 50px}
+#groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr));gap:16px;margin:14px 0 24px}
+article,section{background:white;border:1px solid #d2e4e2;border-radius:18px;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.grid div{border-top:1px solid #e1eeed;padding:8px 0 0}
+strong{display:block;font-size:25px;font-weight:720;font-variant-numeric:tabular-nums}
+.grid div:nth-child(2),#result b{color:#007970}
+.grid div:nth-child(3){color:#8c560e}
+p,small{color:#516e73}
+textarea{width:100%;display:block;resize:vertical;min-height:115px;border:1px solid #a8c5c5;padding:14px;border-radius:12px;color:inherit;background:#f9fcfc;font:inherit}
+textarea:focus{outline:2px solid #05877b}
+button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:650;cursor:pointer;margin-top:12px;background:#e6f2f1;color:#07575b}
+#run{background:linear-gradient(120deg,#006261,#008b80);color:white}
+#result{overflow-wrap:anywhere;margin-top:15px}
+#result div{padding:12px 0;border-top:1px solid #ddebea}
+#result small{display:block;margin-top:4px}
+</style>
+<header><div>
+<nav><div>Nak<span>Go</span></div><small>YEREL TEST · YAYIN KAPALI</small></nav>
+<h1>WhatsApp ilan takibi</h1>
+<p>Mesajlar ve ilanlar ayrı sayılır. Bir mesajdan birden fazla rota çıkabilir.</p>
+</div></header>
+<main>
+<div class="line"><h2>Bağlı oturum</h2><small id="status" role="status">Sayaçlar okunuyor…</small></div>
+<div id="groups"></div>
+<section>
+<div class="line"><h2>İlanı dene</h2><small>Yeni kurallar · Oturum sayaçlarını etkilemez</small></div>
+<p>Birden fazla mesajı ayrı satırda <b>===</b> ile ayır. Her çalıştırmada tekrar kontrolü sıfırlanır. Metinler kaydedilmez.</p>
+<textarea aria-label="İlan metni" autocomplete="off" spellcheck="false" placeholder="Güzergâh, araç ve iletişim içeren mesajı buraya yapıştır"></textarea>
+<div class="line"><div><button id="run">İlanları analiz et</button> <button id="sample">Örnek yükle</button></div><button id="clear">Temizle</button></div>
+<div role="status" id="result"></div>
+</section></main>
+<script src="/panel.js"></script></html>

@@ -7,7 +7,7 @@ const ids=[1,2,3].map(n=>'00000000-0000-4000-8000-00000000000'+n);
 const [a,b,owner]=ids;
 const list=migrations(), cut=list.findIndex(m=>m.name.startsWith('20261222100000'));
 const tail=list.slice(cut);
-assert.deepEqual(tail.map(m=>m.name.slice(0,14)),['20261222100000','20261222101000','20261222105603','20261222105606','20261222132330','20261231193000','20270101010000']);
+assert.deepEqual(tail.map(m=>m.name.slice(0,14)),['20261222100000','20261222101000','20261222105603','20261222105606','20261222132330','20261231193000','20270101010000','20270101160000']);
 const rows=async db=>(await db.query('select id,email,email_confirmed_at from auth.users order by id')).rows;
 async function run(){
   let db=new PGlite();

@@ -1,5 +1,11 @@
 # NakGo proje devir rehberi
 
+**1 Ocak 2027 — #204 WhatsApp entegrasyonu, yalnız yerel.** bd53a5c ile c949ca1 birleştirildi.
+DEV geçişinden önce şema geçmişini kontrol edin. Grup yayını için 20270101160000,
+20270101010000 sonrasına taşındı. Eski 20261230110000 uygulanmışsa tekrar çalıştırmayın.
+QR pilotu yalnız gözlem yapar. İmzalı grup mesajı, kısıtlı kuyruk işçisi ve mesaj/telefon
+eşleşmeli izinle yayın akışı ayrı sınanır. DEV ve canlı yayın doğrulanmadı.
+
 Son güncelleme: **13 Kasım 2026 — Europe/Istanbul**.
 Önce [AGENTS.md](../AGENTS.md), sonra bu rehber okunur. Bu dosya mevcut ürünü,
 kararları ve kabul kanıtlarını yeni ajana devreder; yeni özellik veya yetki

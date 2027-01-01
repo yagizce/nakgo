@@ -25,7 +25,13 @@ const truck=(o={})=>({kind:'truck',from_city:'İzmir',to_city:'Bursa',vehicle:'K
 const clientList=name=>{const src=fs.readFileSync(path.join(__dirname,'../../src/js/config.js'),'utf8');
   return JSON.parse(new RegExp('const '+name+' = (\\[[^\\]]*\\]);').exec(src)[1]);};
 const constraintList=async(db,name)=>{const def=(await db.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname=$1`,[name])).rows[0].d;
-  return [...def.matchAll(/'([^']+)'::text/g)].map(m=>m[1]);};
+  // The import-only exception is part of the constraint, not a catalog entry.
+  const column=name==='listings_vehicle_check'?'vehicle':'body';
+  const values=[...def.matchAll(/'([^']+)'::text/g)].map(m=>m[1]);
+  assert.equal(values.pop(),'load');
+  const array=values.map(value=>`'${value}'::text`).join(', ');
+  assert.equal(def,`CHECK (((${column} = ANY (ARRAY[${array}])) OR (wa_imported AND (kind = 'load'::text) AND (${column} = ''::text))))`);
+  return values;};
 
 test('API v1 araç verileri (B10)',async t=>{
   const db=await migratedDb();let primary=null;
