@@ -88,6 +88,8 @@ const root=path.resolve(__dirname,'..');
  await denied(()=>moderate(admin,'user',owner,'suspend'),'42501','revoked administrator mutation denied');
  check((await as(admin,'select public.nakgo_admin_role() authorized'))[0].authorized===false,'revoked administrator role false');
  await query('update private.admin_members set active=true where user_id=$1',[admin]);
+ await query("delete from private.data_access_grants where user_id=$1 and capability='privacy_cases'",[admin]);
+ await denied(()=>page(admin),'42501','restored administrator still needs explicit privacy permission');
  // Execute the repository SQL fixtures against the complete migrated schema.
  // Counts must match after every fixture's ROLLBACK; sequences may advance.
  const inventory=async()=>JSON.stringify((await query(`select
@@ -101,7 +103,8 @@ const root=path.resolve(__dirname,'..');
   (select count(*) from public.carrier_applications) applications,
   (select count(*) from public.carrier_document_files) files,
   (select count(*) from storage.objects) objects,
-  (select count(*) from private.admin_members where active) active_admins`))[0]);
+  (select count(*) from private.admin_members where active) active_admins,
+  (select count(*) from private.data_access_grants) access_grants`))[0]);
  for(const fixture of fs.readdirSync(path.join(root,'supabase/tests')).filter(f=>f.endsWith('.sql')).sort()){
   await db.exec('reset role');await query("select set_config('request.jwt.claim.sub','',false)");
   await query("select set_config('nakgo.test_guest_privacy',$1,false)",[migrations.includes(guestMigration)?'on':'off']);

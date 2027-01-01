@@ -5,6 +5,8 @@ declare admin uuid:=(select user_id from private.admin_members where active limi
  before jsonb; before_total int;
 begin
  if admin is null then raise exception 'One administrator required'; end if;
+ -- This fixture exercises the authorized view. Its capability rolls back with the test.
+ insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases') on conflict do nothing;
  insert into auth.users(id,email_confirmed_at) values(owner,t0);
  perform set_config('request.jwt.claim.sub',owner::text,true);
  insert into public.profiles(id,display_name,account_type) values(owner,'Synthetic dashboard owner','carrier');

@@ -5,6 +5,8 @@ declare admin uuid:=(select user_id from private.admin_members where active limi
  l1 bigint; l2 bigint; r jsonb; o jsonb; t0 timestamptz:=statement_timestamp(); c jsonb;
 begin
  if admin is null then raise exception 'One administrator required'; end if;
+ -- This fixture exercises the authorized view. Its capability rolls back with the test.
+ insert into private.data_access_grants(user_id,capability) values(admin,'privacy_cases') on conflict do nothing;
  update private.admin_members set owner=true where user_id=admin;
  insert into auth.users(id,email_confirmed_at,email,raw_user_meta_data) values(u1,t0,'u1@example.test','{"full_name":"Bir Kişi"}'),(u2,t0,'u2@example.test','{}'),(u3,null,'u3@example.test','{}');
  if to_regclass('auth.identities') is not null then execute 'insert into auth.identities(user_id,provider) values($1,''google'')' using u1; end if;

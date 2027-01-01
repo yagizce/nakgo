@@ -28,7 +28,11 @@ begin
  begin perform public.nakgo_listing_set_active(item,true);raise exception 'Foreign reopen';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',u::text,true);
  if public.nakgo_listing_set_active(item,true)->>'status' is distinct from 'active' then raise exception 'Owner reopen'; end if;
+ reset role;
+ insert into private.data_access_grants(user_id,capability) values(a,'privacy_cases') on conflict do nothing;
+ set local role authenticated;
  perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.nakgo_privacy_queue();
  begin perform public.nakgo_privacy_resolve(req,0,'completed','Synthetic decision');raise exception 'Deletion completion';exception when insufficient_privilege then null;end;
  reset role;
  delete from private.data_access_grants where user_id=a and capability='privacy_cases';
