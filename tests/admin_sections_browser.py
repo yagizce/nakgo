@@ -21,6 +21,8 @@ MOCK = """()=>{
   if(section==='health'){if(window.healthFail)throw Error('offline');return window.health;}
   if(section==='security')return filter?window.events.filter(e=>e.kind===filter):window.events;
   if(section==='users')return [];
+  if(section==='whatsapp')return {enabled:true,sources:1,published:0,drafts:1,rejected:0,duplicates:0,failed:0,
+   groups:[{id:'7',revision:'0',received:1,paused:false}]};
   if(section==='listings')return [{id:7,owner_label:'Test',kind:'load',from_city:'İzmir',to_city:'Manisa',status:'active',state:'active',removed:false,revision:3}];
   return [];};
  window.moderated=[];nakgoAuth.adminModerate=async(...a)=>{window.moderated.push(a);const e=Error('Moderation changed; refresh');e.code='PT409';throw e;};
@@ -47,11 +49,12 @@ def main():
         page.evaluate("document.body.classList.add('admin-host')")
         page.evaluate(MOCK)
 
-        # Menü: canlı panel menüsü; arka ucu olmayan WhatsApp ve Yasal Kayıtlar yok.
+        # Grup yönetimi etkin, ayrı Yasal Kayıtlar menüsü yok.
         nav = page.locator('.adm-nav')
         for label in ['Genel bakış', 'Canlı', 'İstatistikler', 'İlanlar', 'Arşiv ve saklama', 'Şikâyet Yönetimi', 'Sistem Sağlığı', 'Limit ihlalleri', 'Yönetici işlemleri', 'Kullanıcılar']:
             expect(nav).to_contain_text(label)
-        assert 'WhatsApp' not in nav.inner_text() and 'Yasal' not in nav.inner_text()
+        expect(nav.locator('[data-admin-section="whatsapp"]')).to_contain_text('WhatsApp')
+        assert 'Yasal' not in nav.inner_text()
 
         # Genel Bakış: uyarılar sunucu sayılarından; sayfa başlığı ve açıklama.
         expect(page.locator('.adm-crumb b')).to_have_text('Genel bakış')
@@ -159,17 +162,18 @@ def main():
         page.set_viewport_size({'width': 390, 'height': 844})
         page.evaluate('openAdminPanel()')
         page.wait_for_timeout(300)
-        for key in ['overview', 'listings', 'archive', 'reports', 'security', 'moderation', 'users', 'health', 'stats']:
+        for key in ['overview', 'listings', 'archive', 'reports', 'security', 'moderation', 'users', 'health', 'stats', 'whatsapp']:
             page.locator('[data-admin-section="%s"]' % key).click()
             page.wait_for_timeout(250)
             assert not overflow(page), key + ' telefonda taşıyor'
             expect(page.locator('.adm-crumb b')).to_be_visible()
+        expect(page.locator('[data-wa-group]')).to_have_text('Duraklat')
         expect(page.locator('[data-admin-tab],.adm-tabs,.adm-head')).to_have_count(0)
 
         # Yetkisiz: veri ve işlem düğmesi yok.
         page.evaluate("nakgoAuth.adminPage=async()=>{throw Error('Denied')};openAdminPanel()")
         expect(page.get_by_role('alert')).to_contain_text('Yetkini')
-        assert page.locator('[data-admin-do],[data-admin-action],.adm-nav').count() == 0
+        assert page.locator('[data-admin-do],[data-admin-action],[data-wa-group],.adm-nav').count() == 0
         assert not errors, errors
         browser.close()
     print('Admin sections passed: navigation, overview alerts, report decisions, limit violations, system health, phone layout and denied state.')
