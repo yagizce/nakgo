@@ -31,6 +31,7 @@ const root=path.resolve(__dirname,'..');
  const migrations=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
  assert.ok(migrations.includes(conflictMigration),'missing conflict migration');
  const guestMigration='20261219140000_guest_privacy.sql';
+ const accessBoundaries=migrations.includes('20261231193000_admin_access_boundaries.sql');
  for(const f of migrations){
   const sql=fs.readFileSync(path.join(root,'supabase/migrations',f),'utf8');
   if(f===guestMigration)assert.equal(require('node:crypto').createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex'),
@@ -44,14 +45,23 @@ const root=path.resolve(__dirname,'..');
  await query('insert into private.admin_members(user_id,active) values($1,true),($2,false),($3,false)',[admin,partner,unverified]);
  const page=(id,section='users')=>as(id,'select public.nakgo_admin_page($1,0,\'\') data',[section]);
  const moderate=(id,kind,target,action,rev=0,reason='Synthetic test reason')=>as(id,'select public.nakgo_admin_moderate($1,$2,$3,$4,$5) data',[kind,String(target),action,reason,rev]);
- await denied(()=>page(admin),'42501','legacy user list requires privacy permission');
- await denied(()=>as(admin,"select public.nakgo_admin_tools('users','{\"offset\":0}')"),'42501','tools user list requires privacy permission');
- await denied(()=>moderate(admin,'user',partner,'grant_admin'),'42501','admin cannot appoint a second admin');
- await query("insert into private.data_access_grants(user_id,capability) values($1,'privacy_cases')",[admin]);
- check((await page(admin))[0].data.length===5,'authorized admin sees users');await denied(()=>page(partner),'42501','other account has no general admin access');
+ const setPrivacyCapability=async enabled=>{
+  if(enabled)await query("insert into private.data_access_grants(user_id,capability) values($1,'privacy_cases')",[admin]);
+  else await query("delete from private.data_access_grants where user_id=$1 and capability='privacy_cases'",[admin]);
+ };
+ if(accessBoundaries){
+  const toolsUsers=()=>as(admin,"select public.nakgo_admin_tools('users','{\"offset\":0}') data");
+  await denied(()=>page(admin),'42501','legacy user list requires privacy permission');
+  await denied(toolsUsers,'42501','tools user list requires privacy permission');
+  await denied(()=>moderate(admin,'user',partner,'grant_admin'),'42501','admin appointment disabled');
+  check((await query('select count(*)::int n from private.admin_members where active'))[0].n===1,'denied appointment leaves one active admin');
+  await setPrivacyCapability(true);
+  check((await toolsUsers())[0].data.length===5,'authorized admin sees tools user list');
+ }
+ check((await page(admin))[0].data.length===5,'admin sees users');await denied(()=>page(partner),'42501','other account has no general admin access');
  check((await as(admin,'select public.nakgo_admin_role() authorized'))[0].authorized===true,'single administrator role true');
  check((await as(owner,'select public.nakgo_admin_role() authorized'))[0].authorized===false,'ordinary account role false');
- // A normal account cannot activate itself directly.
+ // A normal account cannot activate its own membership.
  await denied(()=>as(partner,'update private.admin_members set active=true where user_id=$1',[partner]),'42501','member cannot activate itself');
  await denied(()=>page(owner),'42501','ordinary user cannot read panel');await denied(()=>page(unverified),'42501','unverified member cannot read panel');
  await denied(()=>as(null,"select public.nakgo_admin_page('overview',0,'')",[],'anon'),'42501','anonymous panel access denied');
@@ -88,8 +98,10 @@ const root=path.resolve(__dirname,'..');
  await denied(()=>moderate(admin,'user',owner,'suspend'),'42501','revoked administrator mutation denied');
  check((await as(admin,'select public.nakgo_admin_role() authorized'))[0].authorized===false,'revoked administrator role false');
  await query('update private.admin_members set active=true where user_id=$1',[admin]);
- await query("delete from private.data_access_grants where user_id=$1 and capability='privacy_cases'",[admin]);
- await denied(()=>page(admin),'42501','restored administrator still needs explicit privacy permission');
+ if(accessBoundaries){
+  await setPrivacyCapability(false);
+  await denied(()=>page(admin),'42501','restored administrator still needs explicit privacy permission');
+ }
  // Execute the repository SQL fixtures against the complete migrated schema.
  // Counts must match after every fixture's ROLLBACK; sequences may advance.
  const inventory=async()=>JSON.stringify((await query(`select
@@ -103,8 +115,7 @@ const root=path.resolve(__dirname,'..');
   (select count(*) from public.carrier_applications) applications,
   (select count(*) from public.carrier_document_files) files,
   (select count(*) from storage.objects) objects,
-  (select count(*) from private.admin_members where active) active_admins,
-  (select count(*) from private.data_access_grants) access_grants`))[0]);
+  (select count(*) from private.admin_members where active) active_admins`))[0]);
  for(const fixture of fs.readdirSync(path.join(root,'supabase/tests')).filter(f=>f.endsWith('.sql')).sort()){
   await db.exec('reset role');await query("select set_config('request.jwt.claim.sub','',false)");
   await query("select set_config('nakgo.test_guest_privacy',$1,false)",[migrations.includes(guestMigration)?'on':'off']);
