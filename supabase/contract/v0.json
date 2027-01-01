@@ -4,6 +4,7 @@
   "rpc": {
     "nakgo_app_settings": {"args": [], "returns": "jsonb", "roles": ["anon", "authenticated"]},
     "nakgo_admin_tools": {"args": [["p_op", "text"], ["p_data", "jsonb"]], "returns": "jsonb", "roles": ["authenticated"]},
+    "nakgo_wa_admin": {"args": [["p_group", "bigint", "optional"], ["p_revision", "bigint", "optional"], ["p_pause", "boolean", "optional"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_my_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_listing_set_active": {"args": [["p_id", "bigint"], ["p_active", "boolean"]], "returns": "jsonb", "roles": ["authenticated"]},
     "nakgo_public_listings": {"args": [["p_before", "bigint", "optional"]], "returns": "TABLE(id bigint, kind text, from_city text, to_city text, from_district text, to_district text, vehicle text, body text, amount numeric, cargo text, items jsonb, available_on date, available_until date, available_time text, loading_text text, status text, created_at timestamp with time zone)", "roles": ["anon", "authenticated"]},

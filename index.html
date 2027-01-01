@@ -4281,6 +4281,7 @@ const nakgoAuth = (() => {
     const messageResult=async(q,account)=>listingResult(await (typeof q.abortSignal==='function'&&typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?q.abortSignal(AbortSignal.timeout(15000)):q),account);
     async function adminRole(){const account=listingAccount();return messageResult(requireClient().rpc('nakgo_admin_role'),account);}
     async function adminPage(section,offset=0,search='',filter='',query=null){
+        if(section==='whatsapp')return messageResult(requireClient().rpc('nakgo_wa_admin',query||{}),listingAccount());
         if(section==='tools')return messageResult(requireClient().rpc('nakgo_admin_tools',{p_op:query.p_op,p_data:query.p_data}),listingAccount());
         const account=listingAccount(),args={p_section:section,p_offset:offset,p_search:search};if(filter)args.p_filter=filter;if(query&&typeof query==='object'&&Object.keys(query).length)args.p_query=query;return messageResult(requireClient().rpc('nakgo_admin_page',args),account);}
     async function adminLive(kind=''){const account=listingAccount();if(!['','load','truck'].includes(kind))throw Error('Invalid kind');return messageResult(requireClient().rpc('nakgo_admin_live',{p_kind:kind}),account);}
@@ -4687,7 +4688,7 @@ const cardTop = (x, label, km, today) => `<div class="card-top">${label ? `<span
 const lCard = l => `<article class="load ${isF(l) ? "feat" : ""}" data-id="${esc(l.id)}"><button type="button" class="card-open" aria-label="${esc(l.from)} → ${esc(l.to)}, ${l.ton == null ? "" : esc(l.ton) + " ton "}yük, ilanı aç"></button>
     ${cardTop(l, isF(l) ? "Öne çıkan" + (isDemoFeature(l) ? " · Örnek" : "") : "", cardDistance(l), loadsToday(l))}<div class="card-main contact-card">${cardRoute(l)}<div class="card-contact"><span>${l._remote?"İlan detayları":"Doğrudan görüş"}</span><b>${l._remote?"Yük bilgilerini incele":"Ara veya mesajlaş"}</b></div></div>
     <div class="cargo-line">${imgOk(l.img) ? `<img class="th" src="${l.img}" alt="Yük fotoğrafı">` : l.hasPhoto ? `<span class="tag">Fotoğraflı</span>` : ""}<span><b>${esc(l.cargo)}</b>${Array.isArray(l.items) && l.items.length ? " · +" + l.items.length + " kalem" : ""}</span>${l.ton == null ? "" : `<span class="cargo-ton"><b>${esc(l.ton)}</b> ton</span>`}</div>
-    <div class="listing-spec"><span>${TRUCK_ICON}${esc(l.veh)} · ${esc(l.body || "Kasa belirtilmedi")}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Yükleme: </span>${esc(dateLabel(l))}</span>${favBtn(l)}</div>
+    <div class="listing-spec"><span>${l.veh || l.body ? TRUCK_ICON + [l.veh,l.body].filter(Boolean).map(value=>esc(value)).join(" · ") : ""}</span><span class="load-date">${dateLabel(l) ? CAL_ICON + '<span class="sr-only">Yükleme: </span>' + esc(dateLabel(l)) : ""}</span>${favBtn(l)}</div>
     </article>`;
 
 const tCard = t => `<article class="load ${isF(t) ? "feat" : ""}" data-tid="${esc(t.id)}"><button type="button" class="card-open" aria-label="${esc(t.from)} → ${esc(t.to)}, ${esc(t.cap)} ton boş araç, ilanı aç"></button>${cardTop(t, isF(t) ? "Öne çıkan" : "", cardDistance(t))}<div class="card-main contact-card">${cardRoute(t)}</div><div class="cargo-line"><span><b>${esc(t.who || nm(t.uid))}</b></span><span class="cargo-ton"><b>${esc(t.cap)}</b> ton boş</span></div><div class="listing-spec"><span>${TRUCK_ICON}${esc(t.veh)} · ${esc(t.body)}</span><span class="load-date">${CAL_ICON}<span class="sr-only">Müsait: </span>${esc(dateLabel(t))}</span>${favBtn(t)}</div></article>`;
@@ -6899,6 +6900,7 @@ const adminIcons={overview:'<path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/>',live
     moderation:'<path d="M12 4 5 7v5c0 4 3 6.7 7 8 4-1.3 7-4 7-8V7z"/><path d="m9 12 2 2 4-4"/>',archive:'<path d="M4 5h16v4H4zM5.5 9v10h13V9"/><path d="M10 13h4"/>',stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
     refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',reports:'<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     security:'<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/>',health:'<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M8 7.25h.01M8 16.75h.01"/>'};
+adminIcons.whatsapp='<path d="M5 17a9 9 0 1 1 3 3l-5 1z"/><path d="M8 9h8m-8 5h5"/>';
 const adminIcon=name=>'<svg class="adm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+adminIcons[name]+'</svg>';
 async function openAdminPanel() {
     if(!nakgoMarket.active())return;
@@ -6952,7 +6954,7 @@ async function openAdminPanel() {
     const reset=()=>{offset=0;selected=0;panel=null;checked=new Map();};
     body.dataset.k='admin';$('#sheet').classList.add('open');
     // Shared • panel tools, same navigation, forms and session boundary.
-    const toolSections={operations:'İşletim',privacy:'KVKK'};
+    const toolSections={whatsapp:'WhatsApp',operations:'İşletim',privacy:'KVKK'};
     Object.assign(titles,toolSections);
     let toolData=null,focusRecord=null;
     const toolsRPC=(op,data={})=>nakgoAuth.adminPage('tools',0,'','',{p_op:op,p_data:data});
@@ -6961,8 +6963,26 @@ async function openAdminPanel() {
     const toolNote=s=>'<p class="adm-note">'+esc(String(s))+'</p>';
     const toolList=(list,fn)=>list.length?list.map(x=>toolNote(fn(x))).join(''):toolNote('Kayıt yok.');
     const opNames={limit_1:'1 gün engel',limit_7:'7 gün engel',limit_30:'30 gün engel',limit_permanent:'Süresiz engel',limit_0:'Süreli engel kaldırıldı',save:'Panel ayarları',edit:'İlan düzenlendi',suspend:'Askıya alındı',resume:'Askı kaldırıldı'};
+    function whatsappView(x){
+        if(!Array.isArray(x?.groups)||typeof x.enabled!=='boolean')return toolCard('WhatsApp',toolNote('Bu ortamda grup yönetimi kullanılamıyor.'));
+        const metrics=[['Gelen mesaj',x.sources],['Yayımlanan',x.published],['Bekleyen taslak',x.drafts],
+            ['Reddedilen',x.rejected],['Benzer içerik',x.duplicates],['İşlenemeyen mesaj',x.failed]];
+        const groups=x.groups.map((g,i)=>{
+            if(!g||!/^[1-9]\d*$/.test(g.id)||!/^\d+$/.test(g.revision)||typeof g.paused!=='boolean')return '';
+            return '<div class="adm-card-head"><div><b>Grup #'+esc(String(g.id))+'</b> '+
+                (g.paused?pill('Duraklatıldı','warn'):pill('İzin koşullu','mute'))+
+                toolNote(num(g.received)+' mesaj · '+(g.last?'Son mesaj '+date(g.last):'Son 30 günde mesaj yok'))+
+                '</div><button type="button" class="adm-btn" data-wa-group="'+i+'">'+(g.paused?'Devam ettir':'Duraklat')+'</button></div>';
+        }).join('');
+        return toolCard('WhatsApp · son 30 gün',pill(x.enabled?'Mesaj alımı açık':'Mesaj alımı kapalı',x.enabled?'ok':'mute')+
+            toolNote('Sunucuya ulaşan kayıtlar gösterilir. Mesaj alım ayarı, bağlantının anlık durumunu doğrulamaz.'))+
+            '<section class="adm-kpis">'+metrics.map(([name,n])=>'<div class="adm-kpi"><span>'+name+'</span><b>'+num(n)+'</b></div>').join('')+'</section>'+
+            toolCard('Gruplarda otomatik yayın',toolNote('Her ilan için geçerli mesaj ve telefon izni gerekir. Duraklatma mevcut ilanları etkilemez. Devam ettirme bekleyenleri kendiliğinden yayımlamaz.')+
+            (groups||toolNote('Henüz sunucuya mesaj ileten bir grup yok.'))+'<p id="wa-feedback" role="status"></p>');
+    }
     function toolsView(){
         const x=toolData;
+        if(section==='whatsapp'){frame(whatsappView(x),true);return;}
         if(!x)return;
         if(x.available===false){frame(toolCard('KVKK başvuruları',toolNote('Bu ortamda başvuru kaynağı henüz bağlı değil.')),true);return;}
         const opt=(key,label,list,val)=>'<label>'+label+'<select name="'+key+'">'+list.map(v=>'<option value="'+esc(v[0])+'" '+(String(val)===v[0]?'selected':'')+'>'+esc(v[1])+'</option>').join('')+'</select></label>';
@@ -6973,7 +6993,7 @@ async function openAdminPanel() {
             const mb=x.bytes/1048576;
             html=toolCard('WhatsApp · son 30 gün',x.whatsapp_available===false
                 ?toolNote('Bu ortamda WhatsApp veri kaynağı henüz bağlı değil.')
-                :toolNote('Gelen mesaj '+num(x.sources)+' · Yayınlanan ilan '+num(x.published)+' · Reddedilen '+num(x.rejected)+' · Tekrarlanan içerik '+num(x.duplicates))+toolNote('Grup performansı için kaynak grup kimliği bekleniyor.'))+
+                :toolNote('Gelen mesaj '+num(x.sources)+' · Yayınlanan ilan '+num(x.published)+' · Reddedilen '+num(x.rejected)+' · Tekrarlanan içerik '+num(x.duplicates))+toolBtn('whatsapp','WhatsApp yönetimi'))+
             toolCard('Şüpheli tekrarlar',toolNote('Aynı numara, güzergâh, tür ve araç. Otomatik ceza uygulanmaz.')+toolList(x.flags,f=>f.from_city+' → '+f.to_city+' · '+f.vehicle+' · #'+f.ids.join(', #')))+
             toolCard('Yoğun güzergâhlar · son 30 gün',toolList(x.routes,r=>r.from_city+' → '+r.to_city+' · '+r.total+' ilan · '+r.loads+' yük'))+
             toolCard('Kaynak kullanımı',toolNote('Supabase veritabanı · '+num(mb.toFixed(1))+' MiB · '+(mb>=450?'Kritik':mb>=400?'Yüksek':mb>=350?'Uyarı':'350 MiB altında')))+
@@ -7002,6 +7022,19 @@ async function openAdminPanel() {
     function bindTools(){
         const here=section,ticket=request;
         const current=()=>valid()&&here===section&&ticket===request;
+        if(here==='whatsapp')body.querySelectorAll('[data-wa-group]').forEach(button=>button.onclick=async()=>{
+            if(!current()||button.disabled)return;
+            const group=toolData.groups[Number(button.dataset.waGroup)];
+            if(!group||!confirm('Grup #'+group.id+' için izinli otomatik yayın '+(group.paused?'devam etsin mi?':'duraklatılsın mı?'))||!current())return;
+            button.disabled=true;
+            try{
+                const result=await nakgoAuth.adminPage('whatsapp',0,'','',{p_group:group.id,p_revision:group.revision,p_pause:!group.paused});
+                if(result?.updated!==true)throw Error('Update not confirmed');
+                if(current())load();
+            }catch{
+                if(current())$('#wa-feedback').textContent='İşlem doğrulanamadı. Güncel durumu görmek için yenile.';
+            }
+        });
         body.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
             if(!current())return;
             const key=b.dataset.tool;
@@ -7038,7 +7071,7 @@ async function openAdminPanel() {
         toolData=null;
         frame('<p role="status">Yükleniyor…</p>',true);
         try{
-            const value=key==='case'?focusRecord:await toolsRPC(key==='operations'?'metrics':key,['listing','history'].includes(key)?{id:String(focusRecord.id)}:{});
+            const value=key==='whatsapp'?await nakgoAuth.adminPage('whatsapp'):key==='case'?focusRecord:await toolsRPC(key==='operations'?'metrics':key,['listing','history'].includes(key)?{id:String(focusRecord.id)}:{});
             if(!valid()||request!==ticket||key!==section)return;
             toolData=value;toolsView();
         }catch{
@@ -7478,7 +7511,7 @@ async function openAdminPanel() {
     }
     function render(){
         if(!valid())return;
-        if(['operations','privacy','history','listing','settings','case'].includes(section))return toolsView();
+        if(['whatsapp','operations','privacy','history','listing','settings','case'].includes(section))return toolsView();
         if(section==='live'){frame(liveHTML(),true);return;}
         if(section==='stats'){frame(kpis()+'<div class="adm-main">'+statsCard()+'</div>',true);return;}
         if(section==='health'){frame(healthHTML(),true);return;}
@@ -7493,7 +7526,7 @@ async function openAdminPanel() {
     function statsQuery(){return range.days?{from:addDays(isoToday(),-(range.days-1)),to:isoToday()}:{from:range.from,to:range.to||isoToday()};}
     async function load(){
         const ticket=++request;
-        if(['operations','privacy','history','listing','settings','case'].includes(section))return loadTools(ticket);
+        if(['whatsapp','operations','privacy','history','listing','settings','case'].includes(section))return loadTools(ticket);
         if(section==='live'){
             if(!live)frame('<h1>Yönetici paneli</h1><p role="status">Canlı veriler yükleniyor…</p>');
             try{const r=await nakgoAuth.adminLive(liveKind);if(!valid()||ticket!==request)return;live=r&&typeof r==='object'&&!Array.isArray(r)?r:{};liveStale=false;render();}
